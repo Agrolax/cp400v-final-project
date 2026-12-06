@@ -10,6 +10,14 @@ report. [`docs/diagram/architecture.svg`](docs/diagram/architecture.svg) shows
 the proposed design and marks exactly which parts the prototype implements and
 which are proposed only.
 
+**Report draft (Google Doc — anyone with the link can edit):**
+[CP400V Final Project — Report Draft](https://docs.google.com/document/d/19a4P_fGdMzh14cf5DP4aV_m63Ib0HOrKaB1uqCP5-0Y/edit)
+
+That doc is a copy of [`docs/report/FULL-REPORT-DRAFT.md`](docs/report/FULL-REPORT-DRAFT.md)
+for team editing and comments. The Markdown in `docs/report/` stays the source
+of record: edit a section file there, re-run `python3 docs/report/assemble.py`,
+and paste the regenerated draft into the doc when it changes materially.
+
 ---
 
 ## 1. What is in this repository

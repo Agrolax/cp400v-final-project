@@ -40,8 +40,11 @@ Every section already has a draft. Nothing starts from a blank page.
 - **[NAME]** — Task E (assembly + references + proofread) and runs the video edit
 
 **Read this first:** `docs/report/FULL-REPORT-DRAFT.md` — that's the whole
-report as it stands. Then `docs/TEAM-PLAN.md` for the schedule and the video
-plan.
+report as it stands.
+Same thing as an editable Google Doc (link = edit access):
+https://docs.google.com/document/d/19a4P_fGdMzh14cf5DP4aV_m63Ib0HOrKaB1uqCP5-0Y/edit
+
+Then read `docs/TEAM-PLAN.md` for the schedule and the video plan.
 
 **Two important things:**
 
