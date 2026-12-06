@@ -7,7 +7,7 @@
 > `../../docker-compose.yml` before submitting; if the config changes, this
 > section changes.
 
-## 1. Requirements the architecture must meet
+## 2.1 Requirements the architecture must meet
 
 Drawn from the assumptions in `05-assumptions.md`.
 
@@ -24,7 +24,7 @@ Drawn from the assumptions in `05-assumptions.md`.
 | R9 | Be operable by a small team alongside other systems | Operating context |
 | R10 | Produce an audit trail of authentication and enrollment changes | Record-keeping |
 
-## 2. The architecture
+## 2.2 The architecture
 
 See `../diagram/architecture.png`. Describe it as a request walking through the
 tiers; do not just list boxes.
@@ -61,7 +61,7 @@ manager with rotation, monitoring that both alerts humans and feeds the
 autoscaler (R2), automated backups with point-in-time recovery (R5), a
 controlled image supply chain, and infrastructure as code (R9).
 
-## 3. Architecture decisions
+## 2.3 Architecture decisions
 
 The brief asks four questions of each major component: why it was selected,
 what alternatives were considered, the advantages and disadvantages, and the
@@ -94,7 +94,7 @@ A decision presented as unconditionally correct reads as unconsidered; a
 decision presented with the condition that makes it correct reads as
 engineering.
 
-## 4. How the prototype maps onto this design
+## 2.4 How the prototype maps onto this design
 
 | Design component | Prototype | Status |
 |---|---|---|

@@ -21,8 +21,9 @@ which are proposed only.
 | `backend/` | Node.js API container: authentication, catalogue, enrollment |
 | `db/init/` | Database schema, seed data and least-privilege grants |
 | `docs/diagram/` | Architecture diagram (SVG, PNG and editable Mermaid source) |
-| `docs/report/` | Working drafts of the written report sections |
+| `docs/report/` | Report sections, plus the assembled `FULL-REPORT-DRAFT.md` |
 | `docs/TEAM-PLAN.md` | Who writes what, and the demonstration video plan |
+| `docs/TEAM-MESSAGE.md` | Ready-to-send summary for the team |
 | `.env.example` | Environment template — copy to `.env` and fill in |
 
 No credentials are committed. `.env` is git-ignored; `.env.example` contains

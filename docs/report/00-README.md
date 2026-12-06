@@ -14,6 +14,15 @@ files are the working drafts; paste them together, format them, and export.
 | `05-assumptions.md` | Folded into Phases 1–2 | ~0.5 page | — | done |
 | `06-references.md` | References | — | — | all |
 
+Two files in this folder are **generated, not edited**:
+
+- `FULL-REPORT-DRAFT.md` — the whole report assembled into one document. This
+  is the file to read, review and send around. Never edit it directly; your
+  changes are lost on the next regeneration.
+- `assemble.py` — regenerates it: `python3 assemble.py`. It strips the editor
+  notes, fixes the heading levels, and reports any `[CITE: …]` placeholders and
+  unfinished sections that remain.
+
 Also submitted: the architecture diagram (`../diagram/architecture.png`), the
 prototype source, `docker-compose.yml`, the Dockerfiles, the root `README.md`,
 and the 10–15 minute demonstration video.

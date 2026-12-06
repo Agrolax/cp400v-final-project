@@ -17,21 +17,25 @@ Written 6 December. Four days.
 - `docs/report/05-assumptions.md` — complete.
 - All five failure scenarios actually run against the prototype; observations
   recorded in `docs/report/04-*.md`.
+- **A ~13-page draft of the entire report**, assembled at
+  `docs/report/FULL-REPORT-DRAFT.md`. Every section has prose; none starts from
+  a blank page.
 
 **Still to do — this is the whole remaining job:**
 
 | # | Task | Effort | Marks at stake |
 |---|---|---|---|
-| A | Write Phase 1, Architecture Investigation, from the textbook | ~6 h | 8 |
+| A | Phase 1 investigation — resolve the 11 `[CITE: …]` placeholders against the textbook | ~3 h | 8 |
 | B | Expand Phase 2 draft + weave in citations | ~4 h | 12 + 9 |
 | C | Polish Phase 4 security draft | ~1.5 h | 6 |
 | D | Polish Phase 4 scalability/failure draft | ~1.5 h | 6 |
 | E | Assemble, format and proofread the single report document | ~2 h | — |
 | F | Record and edit the 10–15 minute video | ~3 h | 4 |
 
-Task A is the only section that starts from nothing — everything else is
-editing an existing draft. **It is also the one that needs the textbook, so
-whoever takes it should start today.**
+Every section is drafted. Task A is the only one blocked on something outside
+the repository — a physical copy of the textbook — so **whoever takes it should
+start first.** The prose is written; the job is confirming each pattern's
+chapter and section number and replacing the placeholder.
 
 ---
 
@@ -41,7 +45,7 @@ Adjust to taste, but keep A on its own — it is the long pole.
 
 | Person | Owns | Video segment |
 |---|---|---|
-| **1** | Task A — Phase 1 investigation (the big one) | Segment 2: patterns and why they fit |
+| **1** | Task A — Phase 1 citations (blocked on the textbook, start first) | Segment 2: patterns and why they fit |
 | **2** | Task B — Phase 2 design and decisions | Segment 3: walking the diagram |
 | **3** | Tasks C + D — both Phase 4 sections | Segment 5: security and failure scenarios |
 | **4** | Task E — assembly, formatting, references, proofread; runs the video edit | Segments 1 and 6: intro and wrap-up |
@@ -140,8 +144,12 @@ docker compose up --build
 
 - **Never commit `.env`.** It is git-ignored; keep it that way.
 - Work on a branch, open a pull request, do not push to `main` directly.
-- Report edits go in `docs/report/*.md`. Keep them in Markdown until the final
-  assembly so merges do not conflict the way `.docx` files do.
+- Report edits go in the **per-section** files `docs/report/0*.md`, never in
+  `FULL-REPORT-DRAFT.md` — that file is generated and your edits would be
+  overwritten. Regenerate it with `python3 docs/report/assemble.py` after you
+  edit a section; it also reports how many citation placeholders are left.
+- Keep everything in Markdown until the final export, so merges do not conflict
+  the way `.docx` files do.
 - If you change anything under `frontend/`, `backend/`, `db/` or
   `docker-compose.yml`, re-run the verification steps in `README.md` §4 and say
   so in the pull request. The prototype is 15 marks — it must still work on
