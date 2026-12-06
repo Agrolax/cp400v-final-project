@@ -1,0 +1,33 @@
+# ---- Secrets: never commit ----------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# ---- Dependencies and build output --------------------------------------
+node_modules/
+npm-debug.log*
+yarn-error.log*
+dist/
+build/
+coverage/
+
+# ---- Local artefacts ----------------------------------------------------
+*.log
+.cache/
+pgdata/
+backups/
+
+# ---- Editor / OS --------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ---- Report working files (submit the compiled PDF, not these) ----------
+docs/report/*.docx
+docs/report/~$*

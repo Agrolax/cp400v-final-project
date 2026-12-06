@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Student Service Platform &middot; CP400V Prototype</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <strong>Student Service Platform</strong>
+          <span class="sub">CP400V &middot; local prototype</span>
+        </div>
+      </div>
+      <div class="session" id="session" hidden>
+        <span id="who"></span>
+        <button class="ghost" id="logout" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- ------------------------------------------------ Login ----------- -->
+    <section id="login-view" class="card narrow">
+      <h1>Sign in</h1>
+      <p class="muted">
+        Use the demonstration accounts listed in the project README.
+      </p>
+      <form id="login-form" autocomplete="on">
+        <label for="identifier">Student number or email</label>
+        <input id="identifier" name="identifier" type="text" required
+               autocomplete="username" placeholder="169045741" />
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required
+               autocomplete="current-password" minlength="8" />
+
+        <button type="submit" id="login-btn">Sign in</button>
+      </form>
+      <p class="error" id="login-error" role="alert" hidden></p>
+    </section>
+
+    <!-- ------------------------------------------------ App ------------- -->
+    <section id="app-view" hidden>
+      <div class="grid">
+        <section class="card">
+          <div class="card-head">
+            <h2>My schedule</h2>
+            <span class="pill" id="credit-total">0.00 credits</span>
+          </div>
+          <div id="schedule"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Course catalogue</h2>
+            <span class="pill" id="cache-state" title="X-Cache response header">&mdash;</span>
+          </div>
+          <form id="search-form" class="row">
+            <input id="search" type="search" placeholder="Search by code or title" />
+            <button type="submit" class="ghost">Search</button>
+          </form>
+          <div id="catalogue"></div>
+        </section>
+      </div>
+
+      <section class="card" id="advisor-card" hidden>
+        <div class="card-head">
+          <h2>Advisor: course roster</h2>
+          <span class="pill">role: advisor</span>
+        </div>
+        <form id="roster-form" class="row">
+          <input id="roster-code" type="text" placeholder="CP400V" />
+          <button type="submit" class="ghost">Load roster</button>
+        </form>
+        <div id="roster"></div>
+      </section>
+
+      <section class="card" id="diag-card">
+        <div class="card-head">
+          <h2>Diagnostics</h2>
+          <button class="ghost" id="probe" type="button">Probe backend instances</button>
+        </div>
+        <p class="muted">
+          Sends ten requests to <code>/api/health/whoami</code>. With more than
+          one backend replica running, the hostnames below show the edge tier
+          distributing traffic.
+        </p>
+        <div id="instances"></div>
+      </section>
+    </section>
+
+    <p class="toast" id="toast" role="status" hidden></p>
+  </main>
+
+  <footer class="wrap foot">
+    <span>Local prototype only &mdash; not a deployed service. No real student data.</span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

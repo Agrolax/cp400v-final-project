@@ -1,0 +1,209 @@
+# CP400V Final Project - University Student Service Platform
+# Simplified local prototype of the proposed cloud architecture.
+#
+#   docker compose up --build          start everything
+#   docker compose up -d --scale backend=3   start with a scaled backend tier
+#
+# Design points this file is meant to demonstrate:
+#   * three required tiers: edge/Nginx, backend application, database
+#   * network segmentation - the database is not reachable from the host at all
+#   * only the edge tier publishes a port
+#   * named volume for persistent data
+#   * dependency ordering driven by real health checks, not sleeps
+#   * hardened container runtime: non-root, no new privileges, dropped
+#     capabilities, read-only root filesystems
+#   * resource limits, so one container cannot starve the host
+
+name: cp400v-student-service
+
+# ---------------------------------------------------------------- networks --
+# Two networks create a trust boundary. The edge container can reach the
+# backend, and the backend can reach the data tier, but the edge has no route
+# to the database at all. "internal: true" means the data network has no
+# gateway to the outside world, so those containers cannot make outbound
+# connections either.
+networks:
+  edge:
+    driver: bridge
+  data:
+    driver: bridge
+    internal: true
+
+volumes:
+  db_data:
+  nginx_cache:
+
+# ------------------------------------------------------------- extensions --
+# Shared hardening applied to every service.
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  # --------------------------------------------------------------- edge ----
+  # Nginx: static frontend + reverse proxy. Stands in for the managed load
+  # balancer / CDN edge of the proposed cloud architecture.
+  frontend:
+    <<: *hardening
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: cp400v/student-service-frontend:1.0.0
+    # The ONLY port published to the host. Everything else is reachable only
+    # from inside the Compose networks.
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    networks:
+      - edge
+    depends_on:
+      backend:
+        condition: service_started
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+      - /var/cache/nginx:mode=0750,uid=101,gid=101,size=32m
+      - /var/log/nginx:mode=0750,uid=101,gid=101,size=32m
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
+
+  # ------------------------------------------------------------ backend ----
+  # Stateless Node.js API. Stateless is the point: because no session state is
+  # held in the process, `--scale backend=N` works with no other change, which
+  # is the horizontal-scaling argument made in the design.
+  backend:
+    <<: *hardening
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: cp400v/student-service-api:1.0.0
+    # No "ports:" key. The API is not reachable from the host; it can only be
+    # reached through the edge tier. No "container_name" either, so Compose can
+    # create several replicas.
+    expose:
+      - "4000"
+    networks:
+      - edge     # reachable by Nginx
+      - data     # can reach Postgres and Redis
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DB_USER: ${APP_DB_USER:?set APP_DB_USER in .env}
+      DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      DB_POOL_MAX: "10"
+      REDIS_URL: redis://cache:6379
+      CACHE_ENABLED: "true"
+      CACHE_TTL_SECONDS: "30"
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      JWT_TTL: 2h
+      BCRYPT_ROUNDS: "12"
+      RATE_LIMIT_WINDOW_MS: "60000"
+      RATE_LIMIT_MAX: "120"
+      RATE_LIMIT_LOGIN_MAX: "5"
+      LOG_LEVEL: info
+    depends_on:
+      db:
+        condition: service_healthy    # wait for a real readiness check
+      cache:
+        condition: service_started    # optional dependency, do not block on it
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 256M
+
+  # ----------------------------------------------------------- database ----
+  # PostgreSQL with a named volume, so data survives `docker compose down`.
+  db:
+    <<: *hardening
+    image: postgres:17.6-alpine3.22
+    # Attached to the internal data network only: unreachable from the host and
+    # from the internet-facing container.
+    networks:
+      - data
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Used by the init scripts to create the least-privilege app role.
+      APP_DB_USER: ${APP_DB_USER:?set APP_DB_USER in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      # scram-sha-256 for any host connecting over the network.
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      # Schema, seed and grants. Mounted read-only so a compromised database
+      # container cannot rewrite its own bootstrap scripts.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    cap_drop:
+      - ALL
+    cap_add:
+      # Postgres' entrypoint must drop privileges to the postgres user.
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+
+  # -------------------------------------------------------------- cache ----
+  # Redis in front of the course catalogue. Deliberately treated as optional:
+  # if it is stopped the application still serves requests from the database.
+  cache:
+    <<: *hardening
+    image: redis:8.2-alpine3.22
+    networks:
+      - data
+    command:
+      - redis-server
+      - --save
+      - ""                       # no persistence: this is a cache, not a store
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - allkeys-lru              # evict least-recently-used keys when full
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    cap_drop:
+      - ALL
+    read_only: true
+    user: "999:1000"
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 96M

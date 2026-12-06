@@ -1,0 +1,32 @@
+%% CP400V Final Project - how the local prototype maps onto the proposed design.
+%% Render at https://mermaid.live
+
+flowchart LR
+    subgraph HOST["Developer host - only port 8080 published"]
+        BROWSER["Browser<br/>localhost:8080"]
+    end
+
+    subgraph NETEDGE["Docker network: edge"]
+        FE["frontend container<br/>nginx:1.29-alpine<br/>static site + reverse proxy<br/>rate limiting, security headers<br/>non-root, read-only rootfs"]
+        BE1["backend container<br/>node:22-alpine<br/>stateless API<br/>--scale backend=N"]
+    end
+
+    subgraph NETDATA["Docker network: data (internal: true - no internet route)"]
+        BE2["backend<br/>(same containers,<br/>second interface)"]
+        DB[("db container<br/>postgres:17-alpine<br/>named volume db_data<br/>app_user least privilege")]
+        RD["cache container<br/>redis:8-alpine<br/>no persistence, LRU"]
+    end
+
+    BROWSER -->|"HTTP :8080"| FE
+    FE -->|"proxy /api"| BE1
+    BE2 --> DB
+    BE2 -.->|"optional"| RD
+
+    BE1 -.-> BE2
+
+    classDef host fill:#eef1f5,stroke:#5c636d,color:#1b1f24
+    classDef edge fill:#fdf1df,stroke:#9a5b00,color:#1b1f24
+    classDef data fill:#e7f3ec,stroke:#1a7f52,color:#1b1f24
+    class BROWSER host
+    class FE,BE1 edge
+    class BE2,DB,RD data

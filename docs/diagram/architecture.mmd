@@ -1,0 +1,96 @@
+%% CP400V Final Project - Proposed cloud architecture
+%% University Student Service Platform
+%%
+%% Editable source for the architecture diagram. Render at
+%% https://mermaid.live or with the Mermaid CLI:
+%%   npx -y @mermaid-js/mermaid-cli -i architecture.mmd -o architecture.png -s 3
+%%
+%% The authoritative, submission-quality version is architecture.svg.
+
+flowchart TB
+    %% ---------------- Public zone ----------------
+    subgraph PUBLIC["PUBLIC INTERNET (untrusted)"]
+        STU["Students<br/>browser / mobile web"]
+        ADV["Advisors &amp; staff<br/>browser"]
+    end
+
+    DNS["DNS + CDN<br/>static assets cached at edge"]
+    WAF["WAF + DDoS protection<br/>TLS 1.3 termination"]
+    ALB["Application Load Balancer<br/>health-checked, multi-AZ"]
+
+    %% ---------------- Public subnet ----------------
+    subgraph DMZ["PUBLIC SUBNET - trust boundary 1"]
+        NGX["Edge / reverse proxy tier<br/>static frontend + routing<br/>auto-scaling group"]
+    end
+
+    %% ---------------- Private app subnet ----------------
+    subgraph APP["PRIVATE SUBNET - trust boundary 2 (no inbound internet)"]
+        API1["API container<br/>replica 1"]
+        API2["API container<br/>replica 2"]
+        API3["API container<br/>replica N<br/>(auto-scaled)"]
+        ORCH["Container orchestrator<br/>scheduling, rolling deploys,<br/>restart on liveness failure"]
+    end
+
+    %% ---------------- Private data subnet ----------------
+    subgraph DATA["PRIVATE DATA SUBNET - trust boundary 3 (no internet route)"]
+        CACHE["In-memory cache<br/>course catalogue, 30s TTL"]
+        DBP[("Managed SQL database<br/>PRIMARY - AZ a<br/>encrypted at rest")]
+        DBS[("Synchronous standby<br/>AZ b - automatic failover")]
+        DBR[("Read replica<br/>reporting / rosters")]
+        OBJ["Object storage<br/>transcripts, uploads<br/>versioned + encrypted"]
+    end
+
+    %% ---------------- Cross-cutting ----------------
+    subgraph OPS["CROSS-CUTTING SERVICES"]
+        SEC["Secrets manager<br/>DB creds, signing keys<br/>automatic rotation"]
+        IAM["Identity provider / SSO<br/>MFA for staff"]
+        MON["Monitoring, metrics,<br/>centralised logs, alerting"]
+        BAK["Automated backups<br/>PITR + cross-region copy"]
+    end
+
+    %% ---------------- Request path ----------------
+    STU --> DNS
+    ADV --> DNS
+    DNS --> WAF
+    WAF --> ALB
+    ALB --> NGX
+    NGX -->|"HTTPS, private network"| API1
+    NGX --> API2
+    NGX --> API3
+
+    API1 --> CACHE
+    API2 --> CACHE
+    API3 --> CACHE
+    API1 -->|"reads + writes"| DBP
+    API2 --> DBP
+    API3 --> DBP
+    API2 -.->|"read-only queries"| DBR
+    API1 --> OBJ
+
+    DBP ==>|"synchronous replication"| DBS
+    DBP -.->|"asynchronous"| DBR
+    DBP --> BAK
+    OBJ --> BAK
+
+    ORCH -.->|"manages"| API1
+    ORCH -.-> API2
+    ORCH -.-> API3
+
+    SEC -.->|"injects credentials<br/>at runtime"| API1
+    IAM -.->|"authenticates staff"| NGX
+    API1 -.->|"metrics + logs"| MON
+    NGX -.-> MON
+    DBP -.-> MON
+
+    %% ---------------- Styling ----------------
+    classDef public   fill:#fdecea,stroke:#b3261e,stroke-width:1.5px,color:#1b1f24
+    classDef edge     fill:#fdf1df,stroke:#9a5b00,stroke-width:1.5px,color:#1b1f24
+    classDef app      fill:#efe9f7,stroke:#5b2d8e,stroke-width:1.5px,color:#1b1f24
+    classDef data     fill:#e7f3ec,stroke:#1a7f52,stroke-width:1.5px,color:#1b1f24
+    classDef ops      fill:#eef1f5,stroke:#5c636d,stroke-width:1.5px,color:#1b1f24
+
+    class STU,ADV public
+    class DNS,WAF,ALB,NGX edge
+    class API1,API2,API3,ORCH app
+    class CACHE,DBP,DBS,DBR,OBJ data
+    class SEC,IAM,MON,BAK ops

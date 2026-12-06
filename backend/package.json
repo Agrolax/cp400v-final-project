@@ -1,0 +1,29 @@
+{
+  "name": "cp400v-student-service-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CP400V final project - backend API for the University Student Service Platform prototype",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "hash": "node scripts/hash-password.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.16.3",
+    "pino": "^9.7.0",
+    "pino-http": "^10.5.0",
+    "redis": "^5.8.2",
+    "zod": "^4.1.11"
+  }
+}
