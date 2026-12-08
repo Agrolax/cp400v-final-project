@@ -1,7 +1,8 @@
 # Team plan — work split, video script, and schedule
 
 **Deadline: Wednesday 10 December 2026, 11:59 p.m. ET.**
-Written 6 December. Four days.
+Written 6 December, schedule revised **Monday 8 December** — about two and a
+half working days left. The work split below has not changed; only §4 has.
 
 ---
 
@@ -118,20 +119,24 @@ marked components. The full command list is in `README.md` §4.
 
 ## 4. Schedule
 
+Revised 8 December. Two and a half days left, so the drafting and the recording
+now overlap — the video cannot slide to Wednesday.
+
 | When | What | Who |
 |---|---|---|
-| **Sun 7 Dec** | P1 starts Task A — textbook sections identified, pattern list confirmed | P1 |
-| | P2 starts Task B; P3 starts C and D | P2, P3 |
-| **Mon 8 Dec** | All section drafts done and pushed. Everyone reads the others' sections | all |
-| | P4 begins assembly and the reference list | P4 |
-| **Tue 9 Dec, a.m.** | Record all six video segments. Rehearse Segment 4 once first | all |
-| **Tue 9 Dec, p.m.** | P4 stitches and edits the video. Everyone proofreads the assembled report | all |
-| **Wed 10 Dec, midday** | Final read-through. Submit. | P4 |
+| **Mon 8 Dec — today** | A, B, C and D all run in parallel. Push whatever you have by tonight, finished or not | P1, P2, P3 |
+| | P4 builds the reference list and starts assembly from the current draft | P4 |
+| **Tue 9 Dec, a.m.** | All four sections final and pushed. Everyone reads the other sections | all |
+| **Tue 9 Dec, p.m.** | Rehearse Segment 4 once, then record all six segments | all |
+| **Tue 9 Dec, evening** | P4 stitches and edits the video. Everyone proofreads the assembled report | all |
+| **Wed 10 Dec, midday** | Export the PDF, final read-through, submit. Not at 11 p.m. | P4 |
 
-**Do not leave the video to Wednesday.** Re-recording one bad segment is
-twenty minutes; discovering on deadline day that the audio failed is fatal.
-
----
+**If Task A stalls on textbook access.** The 11 `[CITE: …]` placeholders need
+chapter and section numbers from Erl, chapters 13–15. If nobody has the book or
+the library e-copy by Monday night, cite at **chapter** level and say so — a
+chapter-level citation is defensible, an invented section number is academic
+misconduct and a marker who checks one will check them all. Flag it in the
+assumptions section rather than guessing.
 
 ## 5. Working in this repo
 
