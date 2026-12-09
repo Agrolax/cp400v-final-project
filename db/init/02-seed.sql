@@ -7,7 +7,7 @@
 BEGIN;
 
 INSERT INTO students (student_number, email, full_name, password_hash, role) VALUES
-  ('169045741', 'student.demo@mylaurier.ca', 'Demo Student',
+  ('169045741', 'student.demo@mylaurier.ca', 'Safdar Shukur',
    '$2b$12$Z0dgmn/odNgzvQVkz/zQHO79FnZEekZzih6ClV19.0qHBnW16gmDC', 'student'),
   ('169045742', 'advisor.demo@wlu.ca',       'Demo Advisor',
    '$2b$12$Z0dgmn/odNgzvQVkz/zQHO79FnZEekZzih6ClV19.0qHBnW16gmDC', 'advisor')

@@ -1,104 +1,220 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Student Service Platform &middot; CP400V Prototype</title>
+  <title>Course Registration &middot; Fall 2026</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body>
-  <header class="topbar">
-    <div class="wrap">
-      <div class="brand">
-        <span class="mark" aria-hidden="true"></span>
-        <div>
-          <strong>Student Service Platform</strong>
-          <span class="sub">CP400V &middot; local prototype</span>
-        </div>
+<body class="is-login">
+  <header class="topbar" id="topbar" hidden>
+    <div class="wrap topbar-inner">
+      <div class="topbar-left">
+        <span class="term-label">Fall 2026</span>
       </div>
-      <div class="session" id="session" hidden>
-        <span id="who"></span>
-        <button class="ghost" id="logout" type="button">Sign out</button>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle light/dark theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+
+        <div class="session" id="session" hidden>
+          <div class="user-chip">
+            <span class="avatar" id="avatar" aria-hidden="true">SS</span>
+            <div class="user-meta">
+              <span class="user-role" id="user-role">Student</span>
+              <span class="user-name" id="who">Safdar Shukur</span>
+            </div>
+          </div>
+          <button class="btn-outline pill-btn" id="logout" type="button">Sign out</button>
+        </div>
       </div>
     </div>
   </header>
 
-  <main class="wrap">
+  <main class="main-shell" id="main-shell">
     <!-- ------------------------------------------------ Login ----------- -->
-    <section id="login-view" class="card narrow">
-      <h1>Sign in</h1>
-      <p class="muted">
-        Use the demonstration accounts listed in the project README.
-      </p>
-      <form id="login-form" autocomplete="on">
-        <label for="identifier">Student number or email</label>
-        <input id="identifier" name="identifier" type="text" required
-               autocomplete="username" placeholder="169045741" />
+    <section id="login-view" class="login-screen">
+      <div class="login-bg" aria-hidden="true">
+        <div class="login-wash"></div>
+        <div class="login-orb login-orb-a"></div>
+        <div class="login-orb login-orb-b"></div>
+        <div class="login-orb login-orb-c"></div>
+        <div class="login-arc"></div>
+      </div>
 
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" required
-               autocomplete="current-password" minlength="8" />
+      <div class="login-center">
+        <div class="login-brand">
+          <svg class="login-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M32 6.5 6 18.2v2.4L32 32.3l26-11.7v-2.4L32 6.5Zm-20 18.1v12.4c0 1.1.6 2.1 1.5 2.7L30 49.1V35.2L12 24.6Zm40 0L34 35.2V49.1l16.5-9.4c.9-.6 1.5-1.6 1.5-2.7V24.6ZM8.8 44.2c-.7 0-1.3.6-1.3 1.3v1.6c0 5.4 10.4 9.8 24.5 9.8s24.5-4.4 24.5-9.8v-1.6c0-.7-.6-1.3-1.3-1.3H8.8Z"/>
+          </svg>
+          <p class="login-wordmark">University Student<br />Service Platform</p>
+        </div>
 
-        <button type="submit" id="login-btn">Sign in</button>
-      </form>
-      <p class="error" id="login-error" role="alert" hidden></p>
+        <h1 class="login-title">Welcome back</h1>
+        <p class="login-subtitle">Sign in to your account</p>
+
+        <div class="portal-chips" id="portal-chips" data-portal="student" role="tablist" aria-label="Sign in as">
+          <span class="portal-thumb" aria-hidden="true"></span>
+          <button type="button" class="portal-chip active" id="portal-student" role="tab" aria-selected="true" data-portal="student">Student</button>
+          <button type="button" class="portal-chip" id="portal-staff" role="tab" aria-selected="false" data-portal="staff">Staff</button>
+        </div>
+
+        <form id="login-form" class="login-form" autocomplete="on">
+          <div class="field field-float">
+            <input id="identifier" name="identifier" type="text" required
+                   autocomplete="username" inputmode="numeric" placeholder=" " />
+            <label for="identifier" id="id-label">Student ID</label>
+          </div>
+
+          <div class="field field-float">
+            <input id="password" name="password" type="password" required
+                   autocomplete="current-password" minlength="8" placeholder=" " />
+            <label for="password">Password</label>
+            <button class="pw-toggle" id="pw-toggle" type="button" aria-label="Show password">
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+            </button>
+          </div>
+
+          <p class="error" id="login-error" role="alert" hidden></p>
+
+          <button type="submit" id="login-btn" class="btn-primary pill-btn btn-block">
+            <span>Continue</span>
+            <span class="btn-circle" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 12h14M12 5l7 7-7 7" />
+              </svg>
+            </span>
+          </button>
+        </form>
+      </div>
     </section>
 
     <!-- ------------------------------------------------ App ------------- -->
-    <section id="app-view" hidden>
-      <div class="grid">
-        <section class="card">
-          <div class="card-head">
-            <h2>My schedule</h2>
-            <span class="pill" id="credit-total">0.00 credits</span>
+    <section id="app-view" class="wrap app-view" hidden>
+      <div class="overview-strip">
+        <div class="overview-title">
+          <h1 id="welcome-heading">Fall 2026 Schedule</h1>
+          <p class="muted" id="welcome-sub">Manage enrollments and browse available sections.</p>
+        </div>
+        <div class="stat-pills">
+          <div class="stat-box">
+            <span class="stat-label">Enrolled</span>
+            <strong class="stat-val" id="stat-courses">0 courses</strong>
           </div>
-          <div id="schedule"></div>
-        </section>
+          <div class="stat-box">
+            <span class="stat-label">Credits</span>
+            <strong class="stat-val" id="credit-total">0.00</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Weekly Load</span>
+            <strong class="stat-val" id="stat-hours">0.0 hrs</strong>
+          </div>
+        </div>
+      </div>
 
-        <section class="card">
+      <div class="workspace-grid">
+        <div class="bezel">
+          <section class="card schedule-card">
+            <div class="card-head">
+              <div>
+                <h2>My schedule</h2>
+                <p class="card-sub">Mon &ndash; Fri weekly timetable</p>
+              </div>
+              <div class="segmented" role="tablist" aria-label="Schedule view mode">
+                <button type="button" class="seg-btn active" id="view-calendar" role="tab" aria-selected="true">Calendar</button>
+                <button type="button" class="seg-btn" id="view-list" role="tab" aria-selected="false">List</button>
+              </div>
+            </div>
+
+            <div id="calendar-view" class="calendar-wrap"></div>
+            <div id="schedule" hidden></div>
+          </section>
+        </div>
+
+        <div class="bezel">
+          <section class="card catalogue-card">
+            <div class="card-head">
+              <div>
+                <h2>Course catalogue</h2>
+                <p class="card-sub">Fall 2026 offerings</p>
+              </div>
+              <span class="pill" id="cache-state" title="X-Cache response header">&mdash;</span>
+            </div>
+
+            <form id="search-form" class="search-bar">
+              <div class="search-input-wrap">
+                <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="M21 21l-4.35-4.35" />
+                </svg>
+                <input id="search" type="search" placeholder="Search code, title, or instructor" />
+              </div>
+              <button type="submit" class="btn-tonal pill-btn">Search</button>
+            </form>
+
+            <div class="filter-chips" id="dept-filters">
+              <button type="button" class="chip active" data-filter="all">All</button>
+              <button type="button" class="chip" data-filter="available">Open seats</button>
+              <button type="button" class="chip" data-filter="enrolled">Enrolled</button>
+            </div>
+
+            <div id="catalogue"></div>
+          </section>
+        </div>
+      </div>
+
+      <!-- Staff roster (advisor role only) -->
+      <div class="bezel" id="advisor-bezel" hidden>
+        <section class="card" id="advisor-card">
           <div class="card-head">
-            <h2>Course catalogue</h2>
-            <span class="pill" id="cache-state" title="X-Cache response header">&mdash;</span>
+            <div>
+              <h2>Course roster</h2>
+              <p class="card-sub">View student enrollments by course code</p>
+            </div>
           </div>
-          <form id="search-form" class="row">
-            <input id="search" type="search" placeholder="Search by code or title" />
-            <button type="submit" class="ghost">Search</button>
+          <form id="roster-form" class="search-bar">
+            <input id="roster-code" type="text" placeholder="CP400V" value="CP400V" />
+            <button type="submit" class="btn-primary pill-btn">Load roster</button>
           </form>
-          <div id="catalogue"></div>
+          <div id="roster"></div>
         </section>
       </div>
 
-      <section class="card" id="advisor-card" hidden>
-        <div class="card-head">
-          <h2>Advisor: course roster</h2>
-          <span class="pill">role: advisor</span>
-        </div>
-        <form id="roster-form" class="row">
-          <input id="roster-code" type="text" placeholder="CP400V" />
-          <button type="submit" class="ghost">Load roster</button>
-        </form>
-        <div id="roster"></div>
-      </section>
-
-      <section class="card" id="diag-card">
-        <div class="card-head">
-          <h2>Diagnostics</h2>
-          <button class="ghost" id="probe" type="button">Probe backend instances</button>
-        </div>
-        <p class="muted">
-          Sends ten requests to <code>/api/health/whoami</code>. With more than
-          one backend replica running, the hostnames below show the edge tier
-          distributing traffic.
-        </p>
-        <div id="instances"></div>
-      </section>
+      <div class="bezel">
+        <section class="card diag-card" id="diag-card">
+          <div class="card-head">
+            <div>
+              <h2>Diagnostics</h2>
+              <p class="card-sub">
+                Sends ten requests to <code>/api/health/whoami</code> to observe backend replica distribution.
+              </p>
+            </div>
+            <button class="btn-outline pill-btn" id="probe" type="button">Probe backend instances</button>
+          </div>
+          <div id="instances"></div>
+        </section>
+      </div>
     </section>
 
     <p class="toast" id="toast" role="status" hidden></p>
   </main>
 
-  <footer class="wrap foot">
-    <span>Local prototype only &mdash; not a deployed service. No real student data.</span>
+  <footer class="foot" id="site-footer">
+    <span>Group 4 &middot; CP400V Cloud Computing</span>
   </footer>
 
   <script src="/app.js"></script>
