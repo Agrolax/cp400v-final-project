@@ -1,7 +1,4 @@
 /* CP400V Final Project - prototype frontend.
- *
- * Self-hosted vanilla JavaScript (no third-party CDN scripts, no inline
- * handlers), so the strict Content-Security-Policy holds with zero exceptions.
  * Session tokens remain in memory only rather than localStorage.
  */
 'use strict';
