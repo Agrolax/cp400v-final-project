@@ -372,7 +372,9 @@ function renderCatalogue() {
     const barCls = seats <= 0 ? 'full' : seats <= 5 ? 'low' : '';
     const enrollDisabled = seats <= 0 || Boolean(conflict);
 
-    const actionHtml = isEnrolled
+    const actionHtml = state.user && state.user.role === 'advisor'
+      ? `<button class="btn-outline pill-btn btn-sm" data-roster="${esc(c.code)}" type="button">Students</button>`
+      : isEnrolled
       ? `<button class="btn-outline pill-btn btn-sm" data-drop="${esc(c.code)}" type="button">Drop</button>`
       : `<button class="btn-primary pill-btn btn-sm" data-enroll="${esc(c.code)}" type="button" ${enrollDisabled ? 'disabled' : ''} title="${conflict ? `Conflicts with ${esc(conflict)}` : ''}">Enroll</button>`;
 
@@ -444,6 +446,14 @@ document.addEventListener('click', async (event) => {
     if (state.expandedCourses.has(code)) state.expandedCourses.delete(code);
     else state.expandedCourses.add(code);
     renderCatalogue();
+    return;
+  }
+
+  const rosterBtn = event.target.closest('[data-roster]');
+  if (rosterBtn) {
+    $('roster-code').value = rosterBtn.dataset.roster;
+    $('roster-form').requestSubmit();
+    $('advisor-bezel').scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
 

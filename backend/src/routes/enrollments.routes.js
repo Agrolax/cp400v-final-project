@@ -33,7 +33,7 @@ const enrollSchema = z.object({
   courseCode: z.string().regex(/^[A-Za-z]{2,4}[0-9]{3}[A-Za-z]?$/),
 });
 
-enrollmentsRouter.post('/', requireAuth, async (req, res, next) => {
+enrollmentsRouter.post('/', requireAuth, requireRole('student'), async (req, res, next) => {
   const parsed = enrollSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'a valid courseCode is required' });
@@ -112,7 +112,7 @@ enrollmentsRouter.post('/', requireAuth, async (req, res, next) => {
   }
 });
 
-enrollmentsRouter.delete('/:courseCode', requireAuth, async (req, res, next) => {
+enrollmentsRouter.delete('/:courseCode', requireAuth, requireRole('student'), async (req, res, next) => {
   const parsed = enrollSchema.safeParse({ courseCode: req.params.courseCode });
   if (!parsed.success) {
     return res.status(400).json({ error: 'a valid courseCode is required' });
