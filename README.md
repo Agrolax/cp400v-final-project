@@ -12,6 +12,8 @@ tier, cache, primary database) are the ones this prototype runs. Everything
 else on the diagram is a managed cloud service described in the report and not
 built here.
 
+![Sign-in page of the prototype](docs/screenshots/login.png)
+
 **Report draft (Google Doc — anyone with the link can edit):**
 [CP400V Final Project — Report Draft](https://docs.google.com/document/d/19a4P_fGdMzh14cf5DP4aV_m63Ib0HOrKaB1uqCP5-0Y/edit)
 
