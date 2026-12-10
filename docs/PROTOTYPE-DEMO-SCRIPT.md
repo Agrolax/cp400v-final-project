@@ -1,169 +1,69 @@
-# Prototype demo script (Safdar)
+# Prototype demo script (Safdar) — short version
 
-**Your owned deliverables (from the Google Doc owner table):** Working Prototype, Architecture Diagram, README.  
-**Video segment you own:** Segment 4 — Live prototype (~3:30). You can also open with 20s on the diagram since you own that.
+**Segment 4 — Live prototype, about 2.5 minutes.**
+Say *built* vs *proposed* out loud. Never claim the prototype has HTTPS, SSO,
+a standby database or backups.
 
-Target total for your part: **about 3.5–4.5 minutes**. Do not overclaim — say *implemented* vs *proposed* out loud.
-
-Demo credentials:
+Demo logins (local test accounts from the seed data):
 - Student: `169045741` / `DemoPass123!`
-- Advisor (Staff): `advisor.demo@wlu.ca` or employee ID `169045742` / same password
-
-Before recording: `docker compose up -d` (already built). Have a terminal and browser ready.
+- Advisor (Staff tab): `advisor.demo@wlu.ca` / `DemoPass123!`
 
 ---
 
-## 0. Optional opener — architecture diagram (20–30s)
+## Before recording
 
-**Show:** `docs/diagram/architecture.png` (or SVG).
-
-**Say:**
-> This is the architecture we propose for a university student service platform — course registration with student and advisor roles. Three tiers, three trust boundaries, plus shared services. The boxes with a blue dot are the ones running in our local prototype; the rest are part of the cloud deployment. I’m going to demo the implemented parts live.
-
----
-
-## 1. Healthy four-container stack (25s)
-
-**Show:** Terminal.
+1. Open **Docker Desktop** and wait for the whale icon in the menu bar to stop animating.
+2. Open **Terminal** (Cmd + Space → type `Terminal` → Enter) and run:
 
 ```bash
-docker compose ps
+cd ~/Developer/laurier/cp400v-final-project
 ```
-
-**Say:**
-> Four containers, all healthy: Nginx at the edge — that’s frontend — the Node API, Postgres, and Redis. That maps to the three required tiers: edge, application, and data.
-
-Point at the STATUS column while you name them.
-
----
-
-## 2. Student flow — enroll / drop (60–70s)
-
-**Show:** Browser → `http://localhost:8080`
-
-1. Login as student (`169045741`).
-2. Open catalogue, enroll in one open course.
-3. Point at seat count dropping.
-4. Drop the course again (optional but clean).
-
-**Say:**
-> Student signs in, browses the catalogue, enrolls. Seat count updates — that’s a real write through the API into Postgres, not a fake UI. Dropping releases the seat again.
-
-Keep clicks slow enough to read on camera. Do not narrate every field.
-
----
-
-## 3. Cache hit (20s)
-
-**Show:** Reload catalogue (or leave and come back so the second load is cached). Point at the `cache: hit` / `X-Cache: HIT` badge if visible in UI; otherwise one curl is fine:
 
 ```bash
-curl -sI -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/courses | grep -i x-cache
+docker compose up -d
 ```
 
-**Say:**
-> Second catalogue load is a cache hit from Redis. The database is not hit on every read — that matters when registration traffic spikes.
+3. Open three windows: the diagram (`docs/diagram/architecture.png`), the
+   Terminal, and the browser at `http://localhost:8080`.
+4. Don't practice logging in right before recording. Logins are rate-limited
+   to about 4 a minute, and a 429 error on camera wastes a take.
 
 ---
 
-## 4. RBAC — advisor roster + student 403 (40s)
+## The demo
 
-**Show:**
-1. Browser: Staff portal → advisor login → open **Course roster**.
-2. Terminal: reuse a *student* token against the roster route (exact command in README §4) → **403**.
+| # | Screen | Do | Say | Time |
+|---|---|---|---|---|
+| 1 | Diagram | Move the cursor Edge → App → Data | "Three tiers, three trust boundaries. The boxes with a blue dot run in our local prototype; the rest are the cloud deployment." | 0:20 |
+| 2 | Terminal | `docker compose ps` | "Four containers, all healthy: the Nginx edge, the Node API, Postgres and Redis." | 0:15 |
+| 3 | Browser | Log in as the student → **Enroll** in a course → point at the seat count → **Drop** | "A student enrolls. The seat count drops because that's a real write to the database. Dropping gives the seat back." | 0:40 |
+| 4 | Browser | Point at the **cache: hit** badge in the catalogue | "Repeat catalogue reads come from the Redis cache, so the database isn't hit every time." | 0:15 |
+| 5 | Browser | **Sign out** → **Staff** tab → advisor login → **Load roster** | "Advisors can see course rosters. Students can't. The server checks the role, not just the page." | 0:25 |
+| 6 | Terminal | `docker compose up -d --scale backend=3` | "Now I start three copies of the API…" | 0:10 |
+| 7 | Browser | Click **Probe backend instances** | "…and requests land on different copies. Because the API keeps no state between requests, it scales out." | 0:15 |
+| 8 | Diagram | Point at the boxes without a dot | "HTTPS, the load balancer, the standby database, SSO and backups are proposed for the cloud deployment. They're not built in the prototype." | 0:15 |
 
-**Say:**
-> Advisors can see rosters. The same route with a student token returns 403. Authorization is enforced in the API, not just hidden in the UI.
-
----
-
-## 5. Rate limiting — show something failing (35s)
-
-**Show:** Terminal (do this *after* the advisor step — logins stay blocked ~1–2 min afterwards):
-
-```bash
-B=http://localhost:8080
-for i in $(seq 1 10); do
-  curl -s -o /dev/null -w "%{http_code} " -X POST $B/api/auth/login \
-    -H 'Content-Type: application/json' \
-    -d '{"identifier":"nobody@example.com","password":"Whatever123"}'
-done; echo
-```
-
-**Say:**
-> Login is rate-limited at the Nginx edge. The first few are normal 401 rejections, then the edge starts returning 429s. That’s an implemented abuse control, not a slide claim.
+**Total: about 2:35.**
 
 ---
 
-## 6. Network isolation (25s)
-
-**Show:**
-
-```bash
-docker compose ps
-# only frontend publishes a host port
-nc -z -G 2 localhost 5432; echo $?   # prints 1 = refused
-```
-
-**Say:**
-> Only the edge publishes a port to the host. Postgres is not reachable from outside the Docker network — that’s tier isolation in the prototype.
-
----
-
-## 7. Horizontal scaling (35s)
-
-**Show:**
-
-```bash
-docker compose up -d --scale backend=3
-```
-
-Then click **Probe backend instances** in the UI (or curl `/api/health/whoami` repeatedly).
-
-**Say:**
-> Three backend replicas. Requests land on different hostnames — that’s horizontal scaling of the stateless API tier. In the proposed design a managed load balancer would also do health-aware routing; here Compose gives us DNS round-robin, which is a known prototype limit.
-
----
-
-## 8. Readiness vs liveness (40s)
-
-**Show:**
-
-```bash
-docker compose stop db
-curl -s http://localhost:8080/api/health/ready   # expect 503
-curl -s http://localhost:8080/api/health/live    # still ok
-docker compose start db
-# wait a few seconds, ready recovers
-```
-
-**Say:**
-> Stop the database: readiness fails so a load balancer would drain traffic; liveness still passes so we don’t restart healthy app containers in a loop. Bring the DB back and it recovers without redeploying. That distinction came straight from the failure analysis.
-
----
-
-## Close your segment (15s)
-
-**Say:**
-> So the prototype shows the tiers, auth and RBAC, caching, rate limits, isolation, scaling, and health checks. What it deliberately does *not* show — TLS, multi-AZ database, backups, real cloud orchestration — is marked proposed in the report and on the diagram.
-
-Stop. Hand off to whoever does security/failure narrative if they need more depth; you already showed the live evidence.
-
----
-
-## Do / don’t
-
-| Do | Don’t |
-|---|---|
-| Say “implemented” vs “proposed” | Claim TLS, multi-AZ, or K8s |
-| Show failures (429, 403, 503) | Only happy-path clicks |
-| Keep under ~4.5 min | Read the report aloud |
-| Use README §4 commands if you forget one | Commit or show `.env` secrets |
-
-## After recording cleanup
+## After recording
 
 ```bash
 docker compose up -d --scale backend=1
-docker compose start db   # if still stopped
-docker compose down       # when fully done
 ```
+
+When completely finished:
+
+```bash
+docker compose down
+```
+
+## If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `Cannot connect to the Docker daemon` | Docker Desktop isn't running. Open it and wait for it to start. |
+| Login shows **429** (too many requests) | Wait one minute and try again. |
+| Probe shows only one hostname | Wait 10 seconds after step 6, then click again. |
+| Page won't load | Run `docker compose ps`. All four containers should say `healthy`. |
