@@ -39,300 +39,189 @@ instructions are in the repository `README.md`; the architecture diagram is
 
 ## 1. Architecture Investigation
 
----
+This section assesses cloud architecture patterns from the course textbook
+for a university student service platform. Three characteristics of the
+workload drive the choice. Registration opens at a scheduled time and raises
+traffic to about ten times the normal level for 30–60 minutes (A1). Students
+browse the catalogue and check seats far more often than they enroll, about
+twenty reads for every write (A2). Each course has a fixed number of seats,
+and two students must never receive the same last seat (A3). The peak favours
+distribution and elasticity, the read ratio favours caching, and the seat
+rule keeps enrollment writes on one transactional database. The assumptions
+are our estimates, not figures taken from a source, and they are listed at
+the end of this section.
 
-### 1.1 Scope of the investigation
+### Workload distribution and service load balancing
 
-This section examines the cloud architecture patterns in Chapters 13–15 of the
-course textbook and assesses which ones are appropriate for a university
-student service platform. The application profile that drives the assessment is
-set out in full in the Assumptions section; the three characteristics that
-matter most here are:
+Workload distribution (Section 13.1) places a load balancer in front of two
+or more identical copies of a service. The balancer spreads requests across
+the copies and stops sending traffic to a copy that fails its health check.
+Its main parts are the balancer, the service instances, and the health
+checks. Service load balancing (Section 13.5) is a specialised form in which
+routing can depend on what a request is for.
 
-- **A sharp, predictable traffic peak.** Registration opens at a scheduled time
-  and concentrates roughly ten times baseline traffic into a window of thirty to
-  sixty minutes. The system is otherwise lightly loaded.
-- **A strongly read-dominated workload.** We assume roughly twenty reads for
-  every write: students browse the catalogue repeatedly and enroll once.
-- **A correctness constraint on writes.** A course has a fixed number of seats.
-  Two students must never be granted the same last seat, no matter how closely
-  their requests arrive.
+No single instance is then a bottleneck or a single point of failure, and
+capacity grows by adding instances. The balancer must itself be made
+redundant, and the pattern helps only the tier it sits in front of. More
+application instances do not fix a slow database, and they can increase
+connections to it. Because the workload is read-heavy (A2), the design pairs
+this pattern with an in-memory cache for the catalogue and seat counts, and
+with a content delivery network for static files.
 
-These three together explain most of the pattern selection that follows. The
-first favours elasticity, the second favours caching and read replication, and
-the third constrains how far the data tier can be decomposed.
+The pattern is central because the registration peak (A1) is too large for
+one server. The prototype shows it directly: scaling the backend to three
+replicas and calling `/api/health/whoami` repeatedly returns three different
+container hostnames. The Nginx edge also routes by path and gives
+`/api/auth/login` a stricter rate limit than the rest of the API.
 
----
+### Dynamic scalability and elastic resource capacity
 
-### 1.2 Patterns central to the design
+Dynamic scalability (Section 13.3) adds or removes whole instances when
+measured usage crosses a threshold. Elastic resource capacity (Section 13.4)
+adds CPU and memory to an existing server. Capacity then follows demand, so
+peak-sized infrastructure is paid for mainly during the peak.
 
-#### Workload Distribution  `[CITE: Erl Ch. 13, § ___]`
+New instances take time to start, so a sudden spike can arrive before scaling
+catches up. Adding instances works cleanly only for stateless services.
+Adding resources to one server has an upper limit. Scaling the application
+tier also increases pressure on the database connections behind it.
 
-**How it works.** Incoming requests are spread across two or more identical
-instances of a service by a load balancer placed in front of them. The balancer
-tracks instance health and stops directing traffic to instances that fail their
-check, so a failure removes capacity rather than causing errors.
+The pattern fits because the peak is large and scheduled (A1). Capacity is
+added before registration opens, and autoscaling covers demand beyond that.
+The API keeps no session data on the server and uses signed, expiring tokens,
+so any replica can serve any request. This is implemented in the prototype.
+The API is packaged as containers (Sections 6.2–6.4), which start in seconds
+and run the same way on a laptop as in production. Virtual machines start too
+slowly for this spike, and serverless functions handle long-lived database
+connections poorly. Extra CPU and memory are reserved for the database,
+which cannot be split across servers for writes (A3).
 
-**Main components.** A load balancer; two or more functionally identical
-service instances; a health check the balancer can evaluate; and a mechanism for
-adding or removing instances from the pool.
+### Redundant storage
 
-**Benefits.** No single instance is a throughput bottleneck or a single point
-of failure. Capacity becomes a function of instance count, which can be changed
-without redesigning the service.
+Redundant storage (Section 13.8) keeps a copy of the primary storage on a
+secondary device and redirects access to the secondary if the primary fails.
+Its parts are the primary, the secondary, replication, and failover control.
+A storage failure then becomes a short outage rather than lost student
+records (A4).
 
-**Limitations.** The balancer itself becomes a critical component and must be
-made redundant in turn. More importantly, the pattern relieves pressure only at
-the tier it is applied to: distributing requests across more application
-instances does nothing if the bottleneck is the database behind them, and can
-make it worse by increasing concurrent connections.
+Synchronous replication prevents data loss and adds delay to every write.
+Asynchronous replication avoids that delay and can lose the most recent
+writes. Incorrect failure detection can leave two primaries running at once,
+which is called split-brain.
 
-**Why it fits.** This pattern is the backbone of both the edge tier and the
-application tier in our design. It is also the one part of the architecture the
-prototype demonstrates directly: running `docker compose up -d --scale
-backend=3` and repeatedly requesting `/api/health/whoami` returns three
-distinct container hostnames, showing requests being distributed across
-replicas. The limitation is equally visible in our design, which is why the
-caching and read-replication patterns below are needed rather than optional.
+Enrollments are written to one relational primary. The seat check and the
+update happen in one locked transaction, so two students cannot take the same
+last seat (A3). The design proposes a synchronous standby in a second
+availability zone, accepting the extra write delay, and an asynchronous read
+replica for reports, where slightly stale data is acceptable. Uploaded
+documents go to object storage, copied across zones by the provider.
+Encrypted backups are copied daily to a second Canadian region.
 
-#### Dynamic Scalability and Elastic Resource Capacity  `[CITE: Erl Ch. 13, § ___]`
+These are proposed as managed services, a Platform-as-a-Service approach
+(Section 4.3), because a small team (A6) could not reliably patch servers,
+run backups, and test failover on self-managed infrastructure
+(Infrastructure-as-a-Service). Buying a complete student information system
+(Software-as-a-Service) is excluded because the project requires designing
+the architecture. Managed services cost more than raw infrastructure, give
+less tuning control, and depend on the provider. A private cloud was rejected
+because it needs redundant hardware in two sites and staff to operate it. A
+hybrid design keeps that staffing problem for the on-premises half. The
+prototype runs one database on a named Docker volume, which keeps data
+across restarts and has no redundancy.
 
-**How it works.** An automated listener monitors resource usage against
-pre-defined thresholds and provisions or releases capacity in response, without
-human intervention. Scaling may be horizontal — adding instances — or vertical,
-by allocating more resources to an existing instance.
+### Failure detection and recovery
 
-**Main components.** A metrics source; scaling rules with thresholds and
-cooldowns; a provisioning mechanism that can create and destroy instances; and
-services able to tolerate instances appearing and disappearing.
+Dynamic failure detection and recovery (Section 14.10) uses a watchdog that
+monitors services, detects failures, and restarts, replaces, or reroutes
+around the failed component. If automatic recovery fails, it notifies an
+administrator. Routine failures can then be handled in seconds, which makes
+99.9% availability (A4) achievable for a small team (A6).
 
-**Benefits.** Capacity tracks demand, so the registration peak is absorbed
-without paying for peak-sized infrastructure for the rest of the year. This is
-the economic argument for cloud deployment in our case, and for a system that is
-near-idle for most of the term it is a strong one.
+The pattern can recover only from failures it can detect. A check that only
+confirms a process is listening will pass a service that is running and
+returning wrong answers, or one whose database has disappeared. A check that
+is too strict will restart healthy services during a database outage and
+turn a partial failure into a full one.
 
-**Limitations.** Three, all of which affect us. First, scaling is not
-instantaneous: provisioning and health-checking a new instance takes on the
-order of a minute, so a spike arriving in seconds is absorbed partly by
-headroom provisioned in advance rather than by scaling itself. Second, the
-pattern applies cleanly only to stateless components; anything holding
-session state must either externalise it or be excluded from scaling. Third,
-scaling the application tier increases pressure on shared downstream resources,
-particularly database connections.
+The prototype therefore uses two checks, following the liveness and readiness
+model used by Kubernetes (Kubernetes Documentation, n.d.). Liveness reports
+only whether the process is running. Readiness also requires the database to
+respond. When the database was stopped during testing, readiness returned
+HTTP 503 so traffic would be sent elsewhere, liveness kept passing so
+containers were not restarted in a loop, and the API recovered on its own
+when the database returned.
 
-**Why it fits.** Our peak is large but predictable, which makes this pattern
-unusually well suited. Because the peak is *scheduled*, we can combine reactive
-autoscaling with pre-scaling ahead of the registration window, which addresses
-the first limitation directly. The second limitation shaped the application
-design rather than ruling the pattern out: our API tier holds no server-side
-session state, using signed, expiring tokens instead, so any replica can serve
-any request. That decision is what makes this pattern usable at all, and it is
-implemented in the prototype.
+### Zero downtime and service relocation
 
-#### Service Load Balancing  `[CITE: Erl Ch. 13, § ___]`
+Zero downtime (Section 14.5) and nondisruptive service relocation
+(Section 14.4) move or replace services without interrupting users. New
+instances are started and confirmed healthy before old ones are removed.
+Updates then do not need an outage window, which matters because the platform
+is used throughout the term. Services must be stateless and must shut down
+gracefully, because an instance stopped abruptly drops the work it was doing.
 
-**How it works.** A specialised application of workload distribution in which
-redundant implementations of a *cloud service* are balanced, with the balancing
-logic positioned as part of the service architecture rather than as a general
-network-level device in front of it.
+The prototype implements graceful shutdown. When the API receives `SIGTERM`,
+it stops accepting new connections, finishes requests already in progress,
+and then closes its database connections.
 
-**Main components.** Redundant service implementations; a balancer that is
-service-aware rather than purely connection-aware; and service-level health
-information.
+### Virtual private cloud
 
-**Benefits and limitations.** Being service-aware allows routing decisions
-based on application-level information — the request path, the user's role, or
-response codes from the instance — which a purely network-level balancer cannot
-see. The cost is that the balancing logic is tied to the service and must be
-maintained with it.
+A virtual private cloud (Section 14.13) is an isolated network inside a
+public cloud, where the consumer controls subnets and routing. Each part of
+the system can then be reached only by the parts that need it. Isolation from
+other cloud customers is still provided by the cloud provider, because cloud
+resources are shared pools (Section 13.2).
 
-**Why it fits.** Our edge tier performs exactly this role: it inspects the
-request path and applies different handling to `/api/auth/login` than to the
-rest of the API, including a much tighter rate limit on the former. This is a
-routing decision that depends on knowing what the request *means*, not merely
-where it is going, and it is implemented in the prototype's Nginx
-configuration.
+The pattern fits because the platform holds personal information protected
+by provincial privacy law (A5). The network has three trust zones: a public
+subnet with only the load balancer, a private application subnet for the
+API, and a private data subnet for the database, which only the API can
+reach. Security groups (Section 10.4) allow only HTTPS on port 443 to reach
+the load balancer. Data is encrypted in transit and at rest (Section 10.1).
+Students sign in through university single sign-on (Section 10.6),
+administrators use multi-factor authentication (Section 10.11), and activity
+is logged (Section 11.6). Resources and backups stay in Canadian regions
+(Section 14.8).
 
-#### Redundant Storage  `[CITE: Erl Ch. 13, § ___]`
+The proposed deployment is a public cloud in one Canadian region across
+multiple availability zones (Section 4.4). A multicloud design
+(Section 13.9) was rejected because it doubles the tools and security
+models, while one provider's multi-zone design already meets the 99.9%
+target (A4). The accepted risk is dependence on one provider, with data
+residency fixed by contract.
 
-**How it works.** A secondary storage device maintains a duplicate of the
-primary's data. On failure of the primary, a failover mechanism redirects access
-to the secondary, which assumes the primary role.
+The prototype approximates the trust zones with separate Docker networks and
+does not expose the database port. Docker Compose is not an orchestrator. It
+restarts failed containers on one host and cannot move a workload to another
+node, which is why host failure is argued in writing rather than
+demonstrated.
 
-**Main components.** A primary storage device; a secondary; a replication
-mechanism; and a failover control that detects failure and redirects access.
+### Cloud bursting, considered and rejected
 
-**Benefits.** A storage device failure stops being a data-loss event and
-becomes a brief availability event. For a system holding student records, this
-is not optional.
+Cloud bursting (Section 13.6) runs normal load on an organisation's own
+servers and moves extra demand into a public cloud when a threshold is
+crossed. That appears to suit a system that is quiet most of the year and
+spikes at registration (A1).
 
-**Limitations.** The replication mode is a direct trade-off against our
-recovery objectives. *Synchronous* replication confirms a write only once the
-secondary has it, which bounds data loss to effectively zero but adds latency to
-every single write — a cost paid continuously to protect against a rare event.
-*Asynchronous* replication removes that latency but allows recent committed
-writes to be lost if the primary fails before they replicate. A second
-limitation is that automated failover can produce split-brain if the failure
-detection is wrong, so it requires quorum or fencing.
+It is rejected here. Running two environments, keeping their data
+synchronised, and testing a failover path used only a few times a year is too
+much for a small team (A6). Bursting is justified when existing on-premises
+capacity must stay in use. Scheduled scaling in one cloud gives the same
+elasticity with less operational cost.
 
-**Why it fits.** Our assumed RPO is five minutes, and our tolerance for losing
-a confirmed enrollment is low — a student told they are enrolled must stay
-enrolled. We therefore propose a synchronous standby in a second availability
-zone for the primary database, accepting the write-latency cost, and a separate
-*asynchronous* read replica for reporting, where eventual consistency is
-acceptable. The prototype implements neither: it runs a single database
-instance on a named volume, which gives persistence but no redundancy.
+### Assumptions
 
-#### Dynamic Failure Detection and Recovery  `[CITE: Erl Ch. 14, § ___]`
+These assumptions are our own estimates. Section numbers refer to Erl and
+Barceló Monroy (2023).
 
-**How it works.** A watchdog monitors services, detects failure conditions, and
-executes pre-defined recovery actions — restarting, replacing, or rerouting
-around the failed component — escalating to human operators only when automated
-recovery does not succeed.
-
-**Main components.** A monitoring mechanism with a definition of "failed"; a
-set of recovery actions; a notification and escalation path.
-
-**Benefits.** Routine failures are handled in seconds without a human, which is
-what makes an availability target like 99.9% achievable by the small operations
-team we assumed.
-
-**Limitations.** The pattern can only recover from failures it can *detect*,
-and detection is harder than it appears. A naive check that only confirms a
-process is listening will pass for a service that is running but returning
-wrong answers, or one whose database has disappeared. Conversely, a check that
-is too aggressive will restart healthy components during a downstream outage,
-converting a partial failure into a total one.
-
-**Why it fits.** This limitation directly shaped the prototype. We implement
-two distinct checks rather than one: a **liveness** probe that reports only
-whether the process itself is running, and a **readiness** probe that reports
-whether the instance can actually serve requests, which requires the database to
-answer. Stopping the database in testing produced exactly the intended
-behaviour — readiness returned `503` so a load balancer would stop sending the
-instance traffic, while liveness continued to pass so the orchestrator did
-*not* restart otherwise-healthy application containers in a loop. When the
-database returned, the API recovered without intervention. This is the clearest
-case in the project of a textbook limitation driving a concrete implementation
-decision.
-
----
-
-### 1.3 Supporting patterns
-
-#### Resource Pooling  `[CITE: Erl Ch. 13, § ___]`
-
-Identical IT resources are grouped into pools maintained by a system that
-ensures they stay synchronised. Pooling is what underlies every pattern above:
-the instances a balancer distributes across, and the capacity an autoscaler
-draws from, are pool members. Its benefit is efficient shared utilisation; its
-limitation is that pooling implies multi-tenancy, and therefore that isolation
-between tenants becomes a security property the consumer depends on but does not
-control. For a system holding student personal information this is a genuine
-consideration, and it is part of why our Phase 2 analysis treats the choice of
-public cloud as a decision requiring justification rather than a default.
-
-#### Zero Downtime and Non-Disruptive Service Relocation  `[CITE: Erl Ch. 14, § ___]`
-
-Services are relocated or replaced without interrupting active users: new
-instances are brought up and verified healthy before old ones are drained and
-removed. The benefit is that updates stop requiring an outage window, which
-matters for a system used continuously through a term. The limitation is that
-it requires services to be stateless and to shut down gracefully — an instance
-that is killed abruptly drops whatever it was doing. The prototype implements
-the graceful side of this: the API handles `SIGTERM` by refusing new
-connections, allowing in-flight requests to finish, and only then closing its
-database pool.
-
-#### Cloud Bursting  `[CITE: Erl Ch. 13, § ___]` — considered and rejected
-
-On-premises resources are used as the baseline and burst into a cloud when a
-pre-defined threshold is crossed, returning when demand falls. On the surface
-this suits a workload that is idle most of the year and spikes sharply, which
-describes ours exactly.
-
-We reject it. Bursting means operating two environments — maintaining
-compatibility, synchronising data, and testing a failover path used only a few
-times a year. The complexity is justified when an organisation has substantial
-sunk on-premises capacity it must continue to use. Under our assumptions, with a
-small operations team and no such constraint, scheduled scaling within a single
-cloud achieves the same elasticity at a fraction of the operational cost. We
-include this pattern not because we use it but because rejecting it with a
-reason is part of the architectural argument.
-
-#### Elastic Network Capacity  `[CITE: Erl Ch. 15, § ___]` — optional, include if space allows
-
-Network bandwidth and port capacity are provisioned dynamically in response to
-demand. Relevant to us only at the edge during the registration window, and
-largely handled for us by the managed load balancer and CDN rather than
-configured directly. Mention briefly or omit; it is not load-bearing in our
-design.
-
----
-
-### 1.4 Service and deployment model choices
-
-#### IaaS, PaaS or SaaS
-
-We propose **managed, PaaS-leaning services** — a managed relational database,
-a managed load balancer, and a managed container platform — with the
-application itself packaged as containers we control.
-
-*Alternative: pure IaaS.* Maximum control and the lowest unit cost, but we would
-own operating system patching, database backups, replication configuration and
-failover testing. Under our assumption of a small team running this alongside
-other systems, that work would not reliably get done, and an un-tested failover
-path is worse than no failover path.
-
-*Alternative: pure SaaS.* Buying an off-the-shelf student information system is
-genuinely the correct answer for many institutions, and it should be said so in
-the report rather than dismissed. We exclude it because the project requires us
-to design and build an architecture, not to procure one.
-
-*The cost of our choice*, stated plainly: a premium over raw IaaS, reduced
-control over tuning, and provider lock-in on the managed components. We judge
-that premium to be the purchase of operational capacity we otherwise lack. That
-justification depends entirely on the small-team assumption; with a larger
-operations team the calculation changes and IaaS becomes defensible.
-
-#### Public, private, hybrid or multi-cloud
-
-We propose **public cloud, single region, multiple availability zones**.
-
-*Private cloud* is the obvious counter-argument given that the data is student
-personal information subject to provincial privacy legislation. We reject it on
-capital cost and staffing: a private deployment meeting our availability target
-requires redundant hardware in at least two sites and staff to operate it
-continuously.
-
-*Hybrid* is usually proposed to keep records on-premises while bursting compute
-to a public cloud. It inherits the staffing problem above for the on-premises
-half, while adding a network dependency between the halves.
-
-*Multi-cloud* would raise the availability ceiling but roughly doubles the
-operational surface — two sets of tools, two security models, two failure modes
-— for a target that one provider's multi-availability-zone design already meets.
-We reject it as disproportionate.
-
-*Residual risks we accept and must name:* provider dependency, and the need to
-fix data residency contractually rather than architecturally.
-
-#### Containerisation and orchestration
-
-Containers give an identical, version-pinned artifact from a developer laptop to
-production, which removes an entire class of environment-drift failures. This is
-not a theoretical claim in our case — it is what the prototype demonstrates, and
-what allows a marker to reproduce our environment exactly from the repository.
-
-Orchestration adds scheduling across nodes, rolling deployment, and
-rescheduling of workloads away from failed hosts.
-
-**An honest limitation.** Docker Compose, which the prototype uses, is *not* an
-orchestrator. It restarts failed containers but schedules everything onto a
-single host and cannot reschedule a workload elsewhere. This is precisely why
-the host-failure scenario in our Phase 4 analysis is argued in writing rather
-than demonstrated: the prototype has no second node for it to move to. The
-limitation belongs to the prototype environment, not to the proposed design.
+| Label | Assumption | Leads to |
+|---|---|---|
+| A1 | About 12,000 students and 400 staff. About 150 users online normally, rising to about 1,000 concurrent users for 30–60 minutes when registration opens. | Workload distribution (13.1); dynamic scalability (13.3) |
+| A2 | About 20 reads for every write. | Caching and a read replica, with workload distribution (13.1) |
+| A3 | Each course has a fixed seat limit. Two students must never receive the same last seat. | One transactional primary, protected by redundant storage (13.8) |
+| A4 | 99.9% availability during term and 99.99% during registration. Restore within 30 minutes. No confirmed enrollment lost. Other data may lose up to 5 minutes. | Redundant storage (13.8); failure detection and recovery (14.10); zero downtime (14.5) |
+| A5 | Under 50 GB of records. About 2 TB of documents, growing by about 300 GB per year. Student records are personal information under Ontario privacy law and must stay in Canada. | Redundant storage (13.8); virtual private cloud (14.13) |
+| A6 | A small team runs the platform beside other systems, on a fixed annual budget where predictable cost matters more than the lowest price. | Managed services (4.3); reject cloud bursting (13.6) |
 
 ---
 
@@ -567,161 +456,100 @@ has a named control in the proposed column above.
 
 ## 5. Scalability and Failure Analysis
 
----
+*Implemented* means the behaviour exists in the prototype. *Proposed* means
+it exists only in the cloud design.
 
-### Scenario 1 — Traffic increases by 10×
+### Traffic increase of 10×
 
-**Where it breaks first.** Not the edge: static assets are at the CDN and Nginx
-serves cached content cheaply. The first pressure point is the API tier, and
-immediately behind it the database connection pool. Each API replica holds up
-to 10 pooled connections, so replica count and database connection limit are
-coupled — scaling the API tier without watching that limit moves the failure,
-it does not remove it.
+Pressure appears first at the API tier and then at the database connection
+pool. Each replica holds up to 10 pooled connections, so adding replicas
+without watching that limit moves the failure instead of removing it.
+Latency rises, the pool fills, and requests queue. Students may first see
+`429` responses, because both prototype rate limiters are keyed on client IP
+and would treat a shared campus address as one client.
 
-**Expected impact if nothing is done.** Request latency climbs, then the pool
-saturates and requests queue; at the edge, the rate limiter starts returning
-429s. Students see a slow, then failing, registration page at the worst
-possible moment.
+The proposed response adds API replicas from CPU and request concurrency,
+and adds capacity before registration opens because the peak is scheduled.
+The catalogue cache serves the read-heavy share, about twenty reads per
+write by assumption, so ten times the requests is not ten times the database
+load. A read replica takes roster and report queries. Rate limits move from
+per-IP to per signed-in student.
 
-**Response.** Horizontal auto-scaling on CPU and request concurrency, which the
-stateless API tier makes possible. The catalogue cache absorbs the read-heavy
-share (20:1 by assumption) so the 10× request increase is not a 10× database
-increase. Read replicas take roster and reporting queries off the primary. For a
-*scheduled* peak like registration, pre-scale ahead of the window rather than
-relying on reactive scaling.
+In the prototype, scaling the backend to three replicas made ten requests to
+`/api/health/whoami` return three container hostnames. Repeated catalogue
+requests returned `X-Cache: HIT`, so a cache hit does not touch the database.
 
-**Observed in the prototype.** `docker compose up -d --scale backend=3` brought
-up three replicas; ten requests to `/api/health/whoami` were answered by three
-distinct container hostnames. Repeated catalogue requests returned
-`X-Cache: HIT`, confirming the database is not touched on a cache hit.
+Autoscaling lags by about a minute, our estimate, so a sudden spike is
+absorbed by capacity added in advance. Writes stay on one primary, and each
+enrollment locks its course row, so a burst for one course is handled one
+request at a time. Sharding or queuing was judged unnecessary at 12,000
+students.
 
-**Limitations and trade-offs.** Reactive autoscaling has a lag of a minute or
-more — a spike that arrives in seconds is partly absorbed by headroom you paid
-for in advance, which is the real cost. Writes do not scale horizontally: all
-enrollments go to one primary, which is the architectural ceiling. Beyond it the
-options are sharding by term or faculty, or queueing enrollment requests and
-processing them asynchronously — both add complexity we judged unnecessary at
-12,000 students, and both should be named as the next step if that assumption
-were wrong.
+### Backend instance failure
 
----
+In the proposed design the balancer stops routing to the failed instance and
+the orchestrator replaces it. Requests in flight fail and can be retried. A
+retried enrollment cannot create a duplicate, because the database enforces
+one enrollment per student and course. The proposed design keeps at least
+two replicas across two availability zones. The prototype stops accepting
+connections on `SIGTERM`, finishes in-flight requests, and then closes the
+cache and the pool.
 
-### Scenario 2 — A backend instance fails
+With three replicas, stopping one produced twelve consecutive `200`
+responses. With every replica stopped, `/api/*` returned `502` and Nginx
+served its maintenance page while the static site kept loading. Prototype
+load balancing is DNS round-robin, which is not health-aware. A managed load
+balancer removes failed instances and is the gap this design closes.
 
-**Expected impact.** With health-aware load balancing, near zero: the balancer
-stops sending traffic to the failed instance, the orchestrator restarts or
-replaces it, and in-flight requests on that instance fail once and are retried.
-Capacity drops by 1/N until replacement, which matters only if N is small.
+### Database unavailability
 
-**Response.** Minimum two replicas across two availability zones; readiness
-checks that reflect real dependency health; graceful shutdown so a replica
-being replaced finishes its in-flight work rather than dropping it. The
-prototype implements the last of these — `server.js` handles `SIGTERM`, stops
-accepting connections, and closes the pool.
+Login and enrollment both need the database, so no student can sign in or
+enroll. Catalogue reads from the cache continue only for 30 seconds. The
+proposed response is a synchronous standby in a second zone with automatic
+failover, recovering in about a minute by our estimate, plus point-in-time
+recovery for corrupt data.
 
-**Observed.** With three replicas, stopping one produced twelve consecutive
-`200` responses — no user-visible impact. With *all* replicas stopped,
-`/api/*` returned `502` and Nginx served its own maintenance page, while the
-static site kept loading. That is the designed behaviour: a controlled failure
-message rather than a browser connection error.
+Stopping the database made `/api/health/ready` return `503`, while
+`/api/health/live` kept returning `alive` and `/healthz` stayed up. Healthy
+API containers are therefore not restarted in a loop. After restart, the API
+recovered with no intervention. Synchronous replication adds write latency,
+and automatic failover needs a quorum or fencing to avoid two primaries.
+Seat counts are cleared from the cache on every enrollment or drop.
 
-**Limitations and trade-offs.** The prototype's load balancing is DNS
-round-robin, not health-aware — Nginx open source cannot re-resolve names inside
-an `upstream` block, so we resolve per request to make scaling work and give up
-passive health checks in exchange. A managed load balancer provides both. Say
-this plainly; it is a known limitation of the prototype, documented in
-`frontend/nginx.conf`, and it is exactly the gap the proposed design closes.
+### Compromised container
 
----
+The effect depends on which container is compromised. The edge runs as a
+non-root user, with capabilities dropped and a read-only filesystem, and it
+cannot reach the database. It can see bearer tokens in transit, which remain
+usable until they expire after 2 hours. The backend can read and change
+application rows, including student records and password hashes, but cannot
+change the schema and can only add to the audit log. It can also make
+outbound connections. The database container cannot.
 
-### Scenario 3 — The database becomes unavailable
+Implemented controls are non-root users, dropped capabilities,
+`no-new-privileges`, read-only filesystems where the image allows it,
+network separation, a database role with no schema rights, an append-only
+audit trail, and pinned base images rebuilt rather than patched in place.
+Proposed controls are outbound rules that deny by default, recovery from
+backup, and anomaly alerts. As `app_user`, creating a table and deleting
+from the audit log were both refused. Least privilege limits the damage, and
+the prototype has no anomaly detection.
 
-**Expected impact.** The most serious of the five. Reads served entirely from
-cache continue until the TTL expires; everything else fails. No student can
-enroll. This is a full outage of the system's purpose, even though every other
-component is healthy.
+### Host or node unavailability
 
-**Response.** Synchronous standby in a second zone with automatic failover,
-giving an RTO of roughly a minute rather than a restore from backup. Readiness
-checks that fail — so the load balancer stops sending traffic — while *liveness*
-still passes, so the orchestrator does not restart-loop healthy application
-containers during a database outage. Point-in-time recovery for the case where
-the data itself is corrupt rather than unreachable.
+In the prototype every container is on one host, so losing the host loses
+the system until it returns. Containers then restart, and the named volume
+keeps the data if the disk survives. In the proposed design, losing a node
+loses only the replicas on it, which are placed on healthy nodes. Losing a
+zone fails the database over to the standby in the other zone.
 
-**Observed.** Stopping the database made `/api/health/ready` return `503` with
-`"database":false`, while `/api/health/live` kept returning `alive`. The edge
-`/healthz` stayed up. On restart the API recovered on its own with no
-intervention. The liveness/readiness split is the part worth demonstrating: it
-is the difference between a degraded system and a crash loop.
-
-**Limitations and trade-offs.** Synchronous replication costs write latency on
-every transaction — paid continuously to bound data loss in a rare event, and
-that is the trade. Automatic failover can produce split-brain if the detection
-mechanism is wrong, so it needs a quorum or fencing. A longer cache TTL would
-extend read-only survival but increase staleness; with seat counts, stale data
-means showing seats that are gone, so we chose the short TTL.
-
----
-
-### Scenario 4 — A container is compromised
-
-**Expected impact.** Depends entirely on which one, which is the argument for
-segmentation. Compromising the **edge** container yields a non-root process with
-no capabilities, a read-only filesystem, and no route to the data network —
-the attacker can see traffic passing through but cannot reach the database.
-Compromising the **backend** gives the application's database credentials, and
-therefore the data that role can reach: read and write on application tables,
-append-only on the audit log, and no ability to drop or alter anything.
-
-**Response.** Least privilege at every layer, which is why the attacker's reach
-is bounded: non-root users, dropped capabilities, `no-new-privileges`,
-read-only root filesystems, network segmentation, a database role with no DDL
-rights, and an append-only audit trail that a compromised application cannot
-erase to cover its tracks. Plus the supply-chain controls: pinned minimal base
-images, rebuilt and redeployed rather than patched in place.
-
-**Observed.** Connecting as `app_user` and attempting `CREATE TABLE` returned
-*permission denied for schema public*; `DELETE FROM audit_log` returned
-*permission denied for table audit_log*. The blast radius is bounded in fact,
-not just in intent.
-
-**Limitations and trade-offs.** The application credential is still valid for
-the data it legitimately needs — least privilege bounds the damage, it does not
-eliminate it. Detection remains the weak point: a compromise that uses only
-legitimate application behaviour looks like ordinary traffic in the logs. That
-is the case for anomaly detection and alerting, which the prototype does not
-have.
-
----
-
-### Scenario 5 — A host or node becomes unavailable
-
-**Expected impact.** In the prototype, total: every container is on one host, so
-losing it loses the whole system. In the proposed design, losing one node loses
-only the replicas scheduled on it — the load balancer stops routing to them and
-the orchestrator reschedules them onto healthy nodes. Losing an entire
-availability zone triggers database failover to the standby in the other zone.
-Capacity is reduced until replacement; service continues.
-
-**Response.** Spread replicas across availability zones with anti-affinity
-rules, so the orchestrator does not quietly place every replica on one node. Run
-the database as a managed multi-AZ service. Define infrastructure as code so a
-lost environment can be rebuilt rather than hand-repaired. For region loss —
-rarer, and outside our 99.9% target — cross-region backup copies and a
-documented, rehearsed recovery procedure.
-
-**Not tested, and why.** Docker Compose schedules onto a single host. It
-restarts containers but cannot reschedule them elsewhere, so there is no second
-node for this scenario to exercise. This is a limitation of the prototype
-environment, not of the design, and it is the clearest example of why the
-prototype is a model of the architecture rather than an instance of it.
-
-**Limitations and trade-offs.** Multi-AZ costs cross-zone data transfer and
-synchronous replication latency, continuously. Multi-*region* would raise the
-ceiling further but roughly doubles cost and operational complexity, and we
-argued in Phase 2 that our availability target does not require it. If the
-institution later treated registration-week downtime as unacceptable at any
-cost, that assumption — and this decision — would be the one to revisit.
+The proposed response spreads replicas across zones, runs the database as a
+managed multi-zone service, and defines the infrastructure as code. For
+region loss, outside the 99.9% target, backup copies are kept in a second
+Canadian region. This scenario was not tested, because Docker Compose runs
+on one host and cannot place containers on another node. Multiple zones cost
+cross-zone transfer and write latency. Multiple regions roughly double cost
+and operational work, which the availability target does not require.
 
 ---
 
@@ -768,7 +596,7 @@ reproducible. Follow your course's policy on declaring AI assistance.
 
 *(This block is generated. Delete it before you export the final document.)*
 
-- Architecture Investigation: 11 citation placeholder(s) still unresolved
+- none
 
 - [ ] Add team names and student numbers to the front matter
 - [ ] Add the demonstration video link
