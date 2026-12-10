@@ -41,7 +41,7 @@ docker compose up -d
 | 5 | Browser | **Sign out** → **Staff** tab → advisor login → click **Students** on a course | "Advisors don't enroll; they click a course to see who's in it. Students can't see rosters, and advisors can't enroll. The server checks the role, not just the page." | 0:25 |
 | 6 | Terminal | `docker compose up -d --scale backend=3` | "Now I start three copies of the API…" | 0:10 |
 | 7 | Browser | Click **Probe backend instances** | "…and requests land on different copies. Because the API keeps no state between requests, it scales out." | 0:15 |
-| 8 | Diagram | Point at the boxes without a dot | "HTTPS, the load balancer, the standby database, SSO and backups are proposed for the cloud deployment. They're not built in the prototype." | 0:15 |
+| 8 | Diagram | Point at WAF + Load balancer, then Standby DB, then the Shared services row | "In the cloud deployment, the load balancer, standby database, single sign-on and backups are managed services from the provider. The prototype runs the core four (edge, API, database and cache) locally." | 0:15 |
 
 **Total: about 2:35.**
 
