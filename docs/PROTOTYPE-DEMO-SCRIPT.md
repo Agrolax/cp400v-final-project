@@ -18,7 +18,7 @@ Before recording: `docker compose up -d` (already built). Have a terminal and br
 **Show:** `docs/diagram/architecture.png` (or SVG).
 
 **Say:**
-> This is the architecture we propose for a university student service platform — course registration with student and advisor roles. Solid blue boxes are what the local prototype implements. Dashed boxes are proposed for a real cloud deployment. Three tiers, three trust boundaries. I’m going to demo the implemented parts live.
+> This is the architecture we propose for a university student service platform — course registration with student and advisor roles. Three tiers, three trust boundaries, plus shared services. The boxes with a blue dot are the ones running in our local prototype; the rest are part of the cloud deployment. I’m going to demo the implemented parts live.
 
 ---
 
