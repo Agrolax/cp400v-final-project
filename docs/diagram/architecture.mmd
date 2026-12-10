@@ -1,46 +1,34 @@
-%% CP400V — Simplified proposed architecture
-%% Render: npx -y @mermaid-js/mermaid-cli -i architecture.mmd -o architecture.png -s 3
-%% Authoritative submission art: architecture.svg
+%% CP400V — architecture (Mermaid sketch of architecture.svg)
+%% architecture.svg is the authoritative art; architecture.png is exported from it.
+%% Boxes marked ● also run in the local prototype.
 
-flowchart TB
-    USERS["Students &amp; advisors<br/>browser"]
+flowchart LR
+    USERS["Users"]
 
-    subgraph EDGE["EDGE — public subnet · trust boundary 1"]
-        PROXY["Nginx edge<br/>TLS · WAF · load balancer<br/>static site + /api routing"]
+    subgraph EDGE["EDGE · BOUNDARY 1"]
+        LB["WAF + Load balancer"]
+        NGX["Nginx edge ●"]
     end
 
-    subgraph APP["APP — private subnet · trust boundary 2"]
-        API["API tier<br/>stateless containers × N"]
+    subgraph APP["APP · BOUNDARY 2"]
+        ORCH["Orchestrator"]
+        API["API tier ●"]
     end
 
-    subgraph DATA["DATA — private subnet · trust boundary 3"]
-        CACHE["Cache<br/>catalogue"]
-        DB[("Primary DB")]
+    subgraph DATA["DATA · BOUNDARY 3"]
+        CACHE["Cache ●"]
+        OBJ["Object storage"]
+        DB[("Primary DB ●")]
         STBY[("Standby DB")]
     end
 
-    subgraph OPS["Shared services — mostly proposed"]
+    subgraph SHARED["SHARED SERVICES"]
         IDP["Identity / SSO"]
-        SEC["Secrets"]
+        SEC["Secrets manager"]
         MON["Monitoring"]
         BAK["Backups"]
     end
 
-    USERS --> PROXY
-    PROXY --> API
+    USERS --> LB --> NGX --> API
     API --> CACHE
-    API --> DB
-    DB ==>|"sync failover"| STBY
-
-    IDP -.-> PROXY
-    SEC -.-> API
-    MON -.-> API
-    BAK -.-> DB
-
-    classDef impl fill:#dbeafe,stroke:#1a73e8,stroke-width:2px,color:#0f172a
-    classDef prop fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,stroke-dasharray:6 4,color:#0f172a
-    classDef user fill:#fee2e2,stroke:#b3261e,stroke-width:1.5px,color:#0f172a
-
-    class USERS user
-    class PROXY,API,CACHE,DB impl
-    class STBY,IDP,SEC,MON,BAK prop
+    API --> DB --> STBY

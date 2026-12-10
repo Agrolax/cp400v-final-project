@@ -6,9 +6,11 @@ and advisors view course rosters.
 
 The prototype is **not a deployed cloud service**. It runs entirely on one
 machine with Docker Compose and stands in for the architecture proposed in the
-report. [`docs/diagram/architecture.svg`](docs/diagram/architecture.svg) shows
-the proposed design and marks exactly which parts the prototype implements and
-which are proposed only.
+report. [`docs/diagram/architecture.png`](docs/diagram/architecture.png) shows
+the full cloud design; the four boxes marked with a blue dot (Nginx edge, API
+tier, cache, primary database) are the ones this prototype runs. Everything
+else on the diagram is a managed cloud service described in the report and not
+built here.
 
 **Report draft (Google Doc — anyone with the link can edit):**
 [CP400V Final Project — Report Draft](https://docs.google.com/document/d/19a4P_fGdMzh14cf5DP4aV_m63Ib0HOrKaB1uqCP5-0Y/edit)
@@ -28,7 +30,8 @@ and paste the regenerated draft into the doc when it changes materially.
 | `frontend/` | Nginx edge container: static site, reverse proxy, rate limiting, security headers |
 | `backend/` | Node.js API container: authentication, catalogue, enrollment |
 | `db/init/` | Database schema, seed data and least-privilege grants |
-| `docs/diagram/` | Architecture diagram (SVG, PNG and editable Mermaid source) |
+| `docs/diagram/` | Architecture diagram (`architecture.svg` is the source, `architecture.png` the export, `.mmd` files are Mermaid sketches) |
+| `docs/PROTOTYPE-DEMO-SCRIPT.md` | Shot list and narration for the live prototype segment of the video |
 | `docs/report/` | Report sections, plus the assembled `FULL-REPORT-DRAFT.md` |
 | `docs/TEAM-PLAN.md` | Who writes what, and the demonstration video plan |
 | `docs/TEAM-MESSAGE.md` | Ready-to-send summary for the team |
@@ -53,7 +56,7 @@ everything runs in containers.
 ## 3. Setup
 
 ```bash
-git clone <this-repository-url>
+git clone https://github.com/Agrolax/cp400v-final-project.git
 cd cp400v-final-project
 
 # 1. Create your local environment file from the template
@@ -157,6 +160,11 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 Expected: `403` — the student token is valid but lacks the advisor role.
 Signing in as the advisor and repeating the call returns the roster.
 
+The reverse also holds: enroll and drop are student-only, so an advisor token
+gets `403` from `POST /api/enrollments`. In the web UI, advisors see a
+**Students** button on each course instead of **Enroll**; it opens that
+course's roster.
+
 ### 4.5 Rate limiting is in effect
 
 ```bash
@@ -243,7 +251,8 @@ from the controls that are proposed for a cloud deployment.
 * **Authentication** — bcrypt password hashing (cost 12); signed, expiring
   session tokens; identical response for an unknown account and a wrong
   password, so accounts cannot be enumerated.
-* **Authorisation** — role checks on advisor-only routes.
+* **Authorisation** — role checks in the API: rosters are advisor-only, and
+  enroll/drop are student-only.
 * **Network exposure** — only the edge container publishes a port. The database
   and cache sit on an `internal: true` network with no route to or from the
   internet.
