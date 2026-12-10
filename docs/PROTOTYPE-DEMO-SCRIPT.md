@@ -37,7 +37,7 @@ docker compose up -d
 | 1 | Diagram | Move the cursor Edge → App → Data | "Three tiers, three trust boundaries. The boxes with a blue dot run in our local prototype; the rest are the cloud deployment." | 0:20 |
 | 2 | Terminal | `docker compose ps` | "Four containers, all healthy: the Nginx edge, the Node API, Postgres and Redis." | 0:15 |
 | 3 | Browser | Log in as the student → **Enroll** in a course → point at the seat count → **Drop** | "A student enrolls. The seat count drops because that's a real write to the database. Dropping gives the seat back." | 0:40 |
-| 4 | Browser | Point at the **cache: hit** badge in the catalogue | "Repeat catalogue reads come from the Redis cache, so the database isn't hit every time." | 0:15 |
+| 4 | Browser | Click **Search** (empty box), then point at the green **cache: hit** badge (top-right of the catalogue) | "Repeat catalogue reads come from the Redis cache, so the database isn't hit every time." | 0:15 |
 | 5 | Browser | **Sign out** → **Staff** tab → advisor login → click **Students** on a course | "Advisors don't enroll; they click a course to see who's in it. Students can't see rosters, and advisors can't enroll. The server checks the role, not just the page." | 0:25 |
 | 6 | Terminal | `docker compose up -d --scale backend=3` | "Now I start three copies of the API…" | 0:10 |
 | 7 | Browser | Click **Probe backend instances** | "…and requests land on different copies. Because the API keeps no state between requests, it scales out." | 0:15 |
