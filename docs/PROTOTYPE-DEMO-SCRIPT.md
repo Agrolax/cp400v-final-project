@@ -18,7 +18,7 @@ Before recording: `docker compose up -d` (already built). Have a terminal and br
 **Show:** `docs/diagram/architecture.png` (or SVG).
 
 **Say:**
-> This is the architecture we propose for a university student service platform — course registration with student and advisor roles. Blue boxes are what the local prototype implements. Grey boxes are proposed for a real cloud deployment. I’m going to demo the implemented parts live.
+> This is the architecture we propose for a university student service platform — course registration with student and advisor roles. Solid blue boxes are what the local prototype implements. Dashed boxes are proposed for a real cloud deployment. Three tiers, three trust boundaries. I’m going to demo the implemented parts live.
 
 ---
 
@@ -66,25 +66,7 @@ curl -sI -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/courses | g
 
 ---
 
-## 4. Rate limiting — show something failing (35s)
-
-**Show:** Sign out, then terminal:
-
-```bash
-B=http://localhost:8080
-for i in $(seq 1 10); do
-  curl -s -o /dev/null -w "%{http_code} " -X POST $B/api/auth/login \
-    -H 'Content-Type: application/json' \
-    -d '{"identifier":"169045741","password":"wrong"}'
-done; echo
-```
-
-**Say:**
-> Login is rate-limited at the Nginx edge. After a burst you get 429s. That’s an implemented abuse control, not a slide claim.
-
----
-
-## 5. RBAC — advisor roster + student 403 (40s)
+## 4. RBAC — advisor roster + student 403 (40s)
 
 **Show:**
 1. Browser: Staff portal → advisor login → open **Course roster**.
@@ -95,6 +77,24 @@ done; echo
 
 ---
 
+## 5. Rate limiting — show something failing (35s)
+
+**Show:** Terminal (do this *after* the advisor step — logins stay blocked ~1–2 min afterwards):
+
+```bash
+B=http://localhost:8080
+for i in $(seq 1 10); do
+  curl -s -o /dev/null -w "%{http_code} " -X POST $B/api/auth/login \
+    -H 'Content-Type: application/json' \
+    -d '{"identifier":"nobody@example.com","password":"Whatever123"}'
+done; echo
+```
+
+**Say:**
+> Login is rate-limited at the Nginx edge. The first few are normal 401 rejections, then the edge starts returning 429s. That’s an implemented abuse control, not a slide claim.
+
+---
+
 ## 6. Network isolation (25s)
 
 **Show:**
@@ -102,7 +102,7 @@ done; echo
 ```bash
 docker compose ps
 # only frontend publishes a host port
-nc -z localhost 5432; echo $?
+nc -z -G 2 localhost 5432; echo $?   # prints 1 = refused
 ```
 
 **Say:**
