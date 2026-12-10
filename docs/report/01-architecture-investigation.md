@@ -22,7 +22,9 @@ or more identical copies of a service. The balancer spreads requests across
 the copies and stops sending traffic to a copy that fails its health check.
 Its main parts are the balancer, the service instances, and the health
 checks. Service load balancing (Section 13.5) is a specialised form in which
-routing can depend on what a request is for.
+routing can depend on what a request is for. Its main parts are redundant
+service copies, a service-aware balancer, and service-level health
+information.
 
 No single instance is then a bottleneck or a single point of failure, and
 capacity grows by adding instances. The balancer must itself be made
@@ -42,8 +44,10 @@ container hostnames. The Nginx edge also routes by path and gives
 
 Dynamic scalability (Section 13.3) adds or removes whole instances when
 measured usage crosses a threshold. Elastic resource capacity (Section 13.4)
-adds CPU and memory to an existing server. Capacity then follows demand, so
-peak-sized infrastructure is paid for mainly during the peak.
+adds CPU and memory to an existing server. Their main parts are a metrics
+source, scaling rules, and a way to create or resize capacity. Capacity then
+follows demand, so peak-sized infrastructure is paid for mainly during the
+peak.
 
 New instances take time to start, so a sudden spike can arrive before scaling
 catches up. Adding instances works cleanly only for stateless services.
@@ -97,9 +101,10 @@ across restarts and has no redundancy.
 
 Dynamic failure detection and recovery (Section 14.10) uses a watchdog that
 monitors services, detects failures, and restarts, replaces, or reroutes
-around the failed component. If automatic recovery fails, it notifies an
-administrator. Routine failures can then be handled in seconds, which makes
-99.9% availability (A4) achievable for a small team (A6).
+around the failed component. Its main parts are a monitor with a definition
+of failure, recovery actions, and an escalation path. If automatic recovery
+fails, it notifies an administrator. Routine failures can then be handled in
+seconds, which makes 99.9% availability (A4) achievable for a small team (A6).
 
 The pattern can recover only from failures it can detect. A check that only
 confirms a process is listening will pass a service that is running and
@@ -159,6 +164,18 @@ does not expose the database port. Docker Compose is not an orchestrator. It
 restarts failed containers on one host and cannot move a workload to another
 node, which is why host failure is argued in writing rather than
 demonstrated.
+
+## Security controls
+
+Security controls in the textbook support this design. Security groups
+(Section 10.4) restrict which traffic may enter each tier. Encryption in
+transit and at rest (Section 10.1) protects student records. Single sign-on
+(Section 10.6) and multi-factor authentication for staff (Section 10.11)
+reduce the risk from stolen passwords. Logging (Section 11.6) records
+sign-in and enrollment changes. These controls fit because the platform
+holds personal information (A5). The prototype implements password hashing,
+role checks, and audit logging. Single sign-on, multi-factor authentication,
+and encryption in transit are proposed for the cloud deployment.
 
 ## Cloud bursting, considered and rejected
 

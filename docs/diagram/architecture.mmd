@@ -4,6 +4,7 @@
 
 flowchart LR
     USERS["Users"]
+    DNS["Internet / DNS"]
 
     subgraph EDGE["EDGE · BOUNDARY 1"]
         LB["WAF + Load balancer"]
@@ -25,10 +26,10 @@ flowchart LR
     subgraph SHARED["SHARED SERVICES"]
         IDP["Identity / SSO"]
         SEC["Secrets manager"]
-        MON["Monitoring"]
+        MON["Monitoring / logs"]
         BAK["Backups"]
     end
 
-    USERS --> LB --> NGX --> API
+    USERS --> DNS --> LB --> NGX --> API
     API --> CACHE
     API --> DB --> STBY

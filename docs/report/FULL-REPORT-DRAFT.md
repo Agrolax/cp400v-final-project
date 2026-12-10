@@ -5,8 +5,8 @@
 
 | | |
 |---|---|
-| Team | _add names and student numbers_ |
-| Submitted | _date_ |
+| Team | Grewal, Uzair; Ishaq, Moeez; Qazi, Emaad; Ristic, Alexander; Shukur, Safdar Md Abdus |
+| Submitted | 10 December 2026 |
 | Prototype repository | https://github.com/Agrolax/cp400v-final-project |
 | Demonstration video | _add link_ |
 
@@ -58,7 +58,9 @@ or more identical copies of a service. The balancer spreads requests across
 the copies and stops sending traffic to a copy that fails its health check.
 Its main parts are the balancer, the service instances, and the health
 checks. Service load balancing (Section 13.5) is a specialised form in which
-routing can depend on what a request is for.
+routing can depend on what a request is for. Its main parts are redundant
+service copies, a service-aware balancer, and service-level health
+information.
 
 No single instance is then a bottleneck or a single point of failure, and
 capacity grows by adding instances. The balancer must itself be made
@@ -78,8 +80,10 @@ container hostnames. The Nginx edge also routes by path and gives
 
 Dynamic scalability (Section 13.3) adds or removes whole instances when
 measured usage crosses a threshold. Elastic resource capacity (Section 13.4)
-adds CPU and memory to an existing server. Capacity then follows demand, so
-peak-sized infrastructure is paid for mainly during the peak.
+adds CPU and memory to an existing server. Their main parts are a metrics
+source, scaling rules, and a way to create or resize capacity. Capacity then
+follows demand, so peak-sized infrastructure is paid for mainly during the
+peak.
 
 New instances take time to start, so a sudden spike can arrive before scaling
 catches up. Adding instances works cleanly only for stateless services.
@@ -133,9 +137,10 @@ across restarts and has no redundancy.
 
 Dynamic failure detection and recovery (Section 14.10) uses a watchdog that
 monitors services, detects failures, and restarts, replaces, or reroutes
-around the failed component. If automatic recovery fails, it notifies an
-administrator. Routine failures can then be handled in seconds, which makes
-99.9% availability (A4) achievable for a small team (A6).
+around the failed component. Its main parts are a monitor with a definition
+of failure, recovery actions, and an escalation path. If automatic recovery
+fails, it notifies an administrator. Routine failures can then be handled in
+seconds, which makes 99.9% availability (A4) achievable for a small team (A6).
 
 The pattern can recover only from failures it can detect. A check that only
 confirms a process is listening will pass a service that is running and
@@ -196,6 +201,18 @@ restarts failed containers on one host and cannot move a workload to another
 node, which is why host failure is argued in writing rather than
 demonstrated.
 
+### Security controls
+
+Security controls in the textbook support this design. Security groups
+(Section 10.4) restrict which traffic may enter each tier. Encryption in
+transit and at rest (Section 10.1) protects student records. Single sign-on
+(Section 10.6) and multi-factor authentication for staff (Section 10.11)
+reduce the risk from stolen passwords. Logging (Section 11.6) records
+sign-in and enrollment changes. These controls fit because the platform
+holds personal information (A5). The prototype implements password hashing,
+role checks, and audit logging. Single sign-on, multi-factor authentication,
+and encryption in transit are proposed for the cloud deployment.
+
 ### Cloud bursting, considered and rejected
 
 Cloud bursting (Section 13.6) runs normal load on an organisation's own
@@ -228,115 +245,204 @@ Barceló Monroy (2023).
 
 ## 2. Proposed Architecture and Decisions
 
-### 2.1 Requirements the architecture must meet
+### Purpose, users, and requirements
 
-Drawn from the assumptions in `05-assumptions.md`.
+The University Student Service Platform lets students find courses, enroll in
+and drop them, and see their schedule, and lets advisors see who is enrolled
+in the courses they support. The intended users are students and advisors.
+It serves about 12,000 students and 400 advisors and staff, which is an
+assumption. Fees, grades of record, and timetabling are out of scope.
+
+| # | Functional requirement | Actor |
+|---|---|---|
+| F1 | Authenticate users with their university credentials. | All users |
+| F2 | Let students browse and search the course catalogue, showing current seat availability. | Student |
+| F3 | Let a student enroll in a course, and reject the request if the course is full. | Student |
+| F4 | Let a student drop a course and view their current schedule. | Student |
+| F5 | Let advisors view the enrollment roster of a course. | Advisor |
+| F6 | Record every sign-in and enrollment change in an audit log. | System |
 
 | # | Requirement | Driven by |
 |---|---|---|
-| R1 | Serve ~1,000 concurrent users at the registration peak, ~150 normally | Peak assumption |
-| R2 | Absorb a ~10× traffic increase without manual intervention | Peak multiplier |
-| R3 | 99.9% availability during term; 99.99% in the registration window | Availability target |
-| R4 | Survive the loss of any single instance, and of an availability zone | Availability target |
-| R5 | Lose no more than 5 minutes of committed data; recover within 30 minutes | RPO / RTO |
-| R6 | Protect student personal information in transit and at rest | Data classification |
-| R7 | Enforce that a student sees only their own record | Data classification |
-| R8 | Never double-book a seat, even under concurrent requests | Correctness of enrollment |
-| R9 | Be operable by a small team alongside other systems | Operating context |
-| R10 | Produce an audit trail of authentication and enrollment changes | Record-keeping |
+| R1 | Serve about 1,000 concurrent users at the registration peak, about 150 normally, and absorb a 10× spike for 30–60 minutes without manual intervention. | Peak concurrency |
+| R2 | 99.9% availability during term and 99.99% during registration windows; survive the loss of an instance or an availability zone. | Availability target |
+| R3 | Lose no confirmed enrollment; lose at most 5 minutes of other data; restore service within 30 minutes. | Recovery targets |
+| R4 | Protect personal information in transit and at rest; keep all data in Canada; let a student see only their own record. | Privacy law |
+| R5 | Never assign the same last seat to two students. | Enrollment correctness |
+| R6 | Be operable by a small team that also runs other systems, at a predictable cost within a fixed annual budget. | Operating context |
 
-### 2.2 The architecture
+Traffic is spiky but predictable because registration opens at a published
+time. The workload is read-heavy, about twenty reads per write by assumption,
+and every seat-taking write must be correct (R5). The first favours elastic,
+stateless compute. The second favours caching for reads and a transactional
+database for writes.
 
-See `../diagram/architecture.png`. Describe it as a request walking through the
-tiers; do not just list boxes.
+### Architecture
 
-**Entry.** Public DNS with health-checked failover resolves the service name. A
-CDN serves static assets from an edge location, so most page loads never reach
-our infrastructure at all. This directly serves R1 and R2: the catalogue page
-itself is the highest-volume request and is the cheapest to push to the edge.
+![Proposed cloud architecture](../diagram/architecture.png)
 
-**Public subnet (trust boundary 1).** A WAF filters known attack patterns and
-absorbs volumetric traffic ahead of anything we run. Behind it, a managed load
-balancer terminates TLS 1.3 and distributes requests across an auto-scaling
-group of reverse-proxy instances, spread across two availability zones with a
-minimum of two instances. This is the only tier reachable from the internet
-(R4, R6).
+The diagram shows one public cloud, one Canadian region, at least two
+availability zones, and three trust boundaries inside a virtual private cloud
+(Section 14.13), because the data is personal information that must stay in
+Canada. It is easiest to read by following one request, a student opening the
+catalogue during registration.
 
-**Private application subnet (trust boundary 2).** Stateless API containers,
-managed by a container orchestrator, with no inbound route from the internet —
-their security group admits traffic only from the edge tier. Sessions are
-signed tokens rather than server-side state, so any replica can serve any
-request. *This single property is what makes R2 achievable*: adding capacity is
-adding identical containers, with nothing to migrate and no sticky sessions.
+**Entry point.** Managed DNS with health-checked failover resolves the name,
+and a CDN serves static files close to the user, so only API calls reach our
+infrastructure. This follows the edge computing architecture, which moves
+lighter processing closer to users (Section 15.12).
 
-**Private data subnet (trust boundary 3).** A managed SQL primary in zone a
-with a synchronous standby in zone b and automatic failover (R4, R5); an
-asynchronous read replica absorbing roster and reporting queries (R1, given the
-20:1 read ratio); an in-memory cache holding the course catalogue on a 30-second
-TTL; and object storage for transcripts and uploaded documents. This subnet has
-no route to the internet in either direction, so a compromised database
-container cannot exfiltrate data outward (R6).
+**Public subnet, trust boundary 1.** A web application firewall filters
+attacks, and a managed Layer 7 load balancer terminates TLS 1.3 and forwards
+to a healthy Nginx edge instance. The edge routes by path, rate-limits login
+more tightly than the rest of the API, and adds security headers. This is
+workload distribution (Section 13.1), with path routing as content-aware
+distribution (Section 9.2). This is the only tier the internet can reach.
 
-**Cross-cutting.** Identity provider with MFA for staff (R6, R7), secrets
-manager with rotation, monitoring that both alerts humans and feeds the
-autoscaler (R2), automated backups with point-in-time recovery (R5), a
-controlled image supply chain, and infrastructure as code (R9).
+**Private application subnet, trust boundary 2.** Stateless API containers,
+run by a managed orchestrator, accept traffic only from the edge. Each
+request carries a signed token, so any replica can serve it. Redundant API
+copies behind the load balancer form service load balancing (Section 13.5).
+Replicas are added before the known peak and then on CPU and request rate,
+which is dynamic horizontal scaling (Section 13.3). Containers that fail a
+liveness check are restarted automatically, applying dynamic failure
+detection and recovery (Section 14.10).
 
-### 2.3 Architecture decisions
+**Private data subnet, trust boundary 3.** The API checks an in-memory cache
+with a 30-second lifetime, cleared when seat counts change, then the managed
+PostgreSQL database. The primary has a synchronous standby in a second zone
+with automatic failover, applying redundant storage (Section 13.8) as an
+active-passive failover system (Section 9.6). An asynchronous read replica
+serves rosters and reports. Documents, about 2 TB and growing about 300 GB a
+year, live in encrypted object storage. This subnet has no internet route.
+Each subnet is a logical network perimeter (Section 8.1).
 
-The brief asks four questions of each major component: why it was selected,
-what alternatives were considered, the advantages and disadvantages, and the
-trade-offs affecting cost, performance, scalability, availability or security.
-The table answers them compactly; expand the ones marked **[expand]** into a
-paragraph each — those are where the marks for justification sit.
+**Shared services.** Single sign-on through the university identity provider,
+with multi-factor authentication for staff, a secrets manager with rotation,
+central logging and alerting, automated backups with point-in-time recovery
+and encrypted daily copies in a second Canadian region, and infrastructure
+as code. The backup copy follows resilient disaster recovery (Section 14.7),
+and infrastructure as code reflects rapid provisioning (Section 14.11).
+Secondary copies in another region can raise legal concerns (Section 13.8),
+so backups and replicas stay in Canada, following distributed data
+sovereignty (Section 14.8).
 
-| Component | Chosen | Alternatives considered | Why this one | What it costs us |
-|---|---|---|---|---|
-| **Compute [expand]** | Containers on a managed orchestrator | VMs; serverless functions | Identical artifact from laptop to production; orchestrator handles rolling deploys and rescheduling | Orchestration is real operational complexity; the team must learn it |
-| **Serverless, specifically** | Rejected | — | Would suit the bursty registration peak well | Cold starts hurt the latency-sensitive catalogue; the enrollment transaction wants a persistent pooled connection, and per-request connections exhaust a database's connection limit under exactly the spike we are designing for |
-| **Database [expand]** | Managed relational (PostgreSQL) | Self-managed PostgreSQL; a document store | Enrollment is inherently relational and needs real transactions for R8; managed service supplies replication, failover and PITR we would otherwise build | Higher unit cost than self-managed; less tuning control; some lock-in |
-| **Document store, specifically** | Rejected | — | Would scale writes more easily | Seat capacity is a correctness constraint under concurrency. Enforcing it without multi-row transactions means application-level coordination, which is harder to get right than a row lock |
-| **Cache** | In-memory cache, 30 s TTL, invalidated on write | No cache; longer TTL; cache per instance | Serves the 20:1 read ratio; removes the catalogue query from the hot path | Staleness window; a shared cache is one more component to run and secure |
-| **Load balancing [expand]** | Managed L7 load balancer + reverse-proxy tier | DNS round-robin; self-managed proxies only | Health-aware: removes failing instances instead of continuing to send them traffic. DNS round-robin cannot do this — a cached record keeps pointing at a dead host | Managed service cost; another provider dependency |
-| **Storage** | Object storage for documents, relational for records | Documents as database blobs | Blobs bloat the database, slow backups and are expensive per GB | Two storage systems to secure and back up consistently |
-| **Scaling** | Horizontal, stateless, metric-driven | Vertical scaling | Vertical scaling has a ceiling and needs a restart; horizontal adds fault tolerance as a side effect | Requires statelessness as a hard design constraint throughout |
-| **Networking** | Three subnets, security groups between tiers | One flat network | Containment: a compromise of the edge tier does not reach the database | More configuration; harder to debug connectivity |
-| **Sessions [expand]** | Signed, expiring tokens | Server-side sessions in a shared store | No shared session state, so any replica serves any request | A token cannot be revoked before it expires; mitigated with a short TTL (2 h) and, for a production system, a revocation list for high-risk events |
-| **Deployment model** | Public cloud, one region, multiple AZs | Private; hybrid; multi-cloud | Meets 99.9% without a second operating model | Provider dependency; data residency must be contractually fixed |
-| **Service model** | PaaS-leaning managed services | IaaS; off-the-shelf SaaS | Buys operational capacity the assumed team does not have (R9) | Premium over raw IaaS; less control |
+This design addresses the requirements as follows. Stateless replicas and
+pre-scaling address the registration peak (R1). Multiple zones, health
+checks, and a standby database address availability and instance or zone
+loss (R2, R3). Encryption, private subnets, and record-level access address
+privacy (R4). A locked transaction on the course row addresses the seat rule
+(R5). Managed services address operation by a small team (R6).
 
-#### The trade-off worth writing a full paragraph about
+### Decisions
 
-**Managed services versus control.** Every managed choice above trades money
-and control for operational capacity. That is defensible under R9 and only
-under R9: with a larger operations team the calculus changes, and a
-self-managed stack on IaaS would be cheaper at this scale. Say this explicitly.
-A decision presented as unconditionally correct reads as unconsidered; a
-decision presented with the condition that makes it correct reads as
-engineering.
+Each decision records why the component was selected, the alternatives, the
+advantages and disadvantages, and the trade-off.
 
-### 2.4 How the prototype maps onto this design
+**Containers on a managed orchestrator.** The same image runs on a laptop, in
+the prototype, and in production. An orchestrator deploys containers across
+nodes, balances load, scales with demand, and restarts failed containers
+(Section 6.3), which the registration peak needs. Rolling deploys follow
+nondisruptive service relocation, where a new instance must be serving before
+the old one is removed (Section 14.4). The advantage is one artifact from
+development to production, with replacement handled by the platform. The
+disadvantage is operational complexity. Virtual machines on infrastructure
+leave administration and patching to the consumer (Section 4.3), which
+conflicts with R6. Serverless functions suit bursty load, but cold starts add
+latency at the peak, and each instance opens its own database connection, so
+a 10× spike becomes a 10× spike in connections. Containers share a bounded
+pool of 10 connections per replica in the prototype. The trade-off is
+orchestration complexity, limited by using a managed orchestrator.
+
+**Managed PostgreSQL with a synchronous standby.** R5 needs real
+transactions. In the prototype, enrolling locks the course row, counts seats,
+and inserts in one transaction, so two requests for the last seat are handled
+one after the other. Relational storage protects data integrity through table
+relationships (Section 8.4). Replication can be synchronous or asynchronous
+(Section 13.8). A synchronous standby means a failover loses no confirmed
+enrollment, while rosters can read slightly stale data from an asynchronous
+replica. The advantage is correctness and managed failover. The disadvantage
+is higher cost, some lock-in, and extra latency on every write. A document
+database can be more horizontally scalable, but loses much of the native form
+and validation of the data (Section 8.4), which would push the seat rule into
+application code. Self-managed PostgreSQL is cheaper, but the team would own
+backups and failover testing. Asynchronous replication alone could lose
+confirmed enrollments. All writes go to one primary, a known limit of
+relational cloud storage (Section 8.4). With under 50 GB of records and
+12,000 students it is sufficient. The next step would be partitioning or
+queuing enrollments.
+
+**A shared cache with a 30-second lifetime.** This is our own design choice,
+since Chapters 13–15 do not cover caching. With twenty reads per write,
+caching the catalogue means a 10× rise in requests is not a 10× rise in
+database queries. The prototype returns a cache hit on repeat requests and
+clears the cache on every enrollment or drop. The advantage is lower database
+load. The disadvantage is one more component, and up to 30 seconds of stale
+seat counts. Alternatives are no cache, a longer lifetime that risks showing
+seats that are gone, or a cache on each replica that cannot be cleared
+consistently. This is safe because the database makes the final decision, and
+if the cache fails the API falls back to the database.
+
+**Managed load balancer plus an Nginx edge tier.** When an instance fails,
+the failover system removes it from the load balancer and the others take
+over (Section 9.6), so a failure costs capacity, not requests. Nginx holds
+the application rules: path routing, rate limits, headers, and a maintenance
+page. The advantage is health-aware routing. The disadvantage is another paid
+managed service and provider dependency. DNS round-robin is free and is not
+health-aware. The prototype uses it between Nginx and the API, because
+open-source Nginx cannot look up names again inside an upstream block, so it
+gives up passive health checks to make scaling work.
+
+**Stateless signed tokens and three trust boundaries.** Both are our own
+design choices that support textbook patterns. Signed tokens keep no session
+on any server, which lets dynamic horizontal scaling (Section 13.3) add
+replicas without copying session state. The three subnets are logical network
+perimeters (Section 8.1) inside the virtual private cloud (Section 14.13):
+each tier reaches only its neighbour, and the data tier has no way out to the
+internet. The advantage is that any replica can serve any request, and a
+compromise of one tier does not reach every other tier. The disadvantage is
+that tokens cannot be revoked early, so they expire after 2 hours, and
+segmentation means more configuration and harder debugging. Server-side
+sessions allow instant revocation and add a store every request depends on.
+One flat network is simpler and lets any compromise reach everything.
+
+| Area | Chosen | Main alternatives | Trade-off accepted |
+|---|---|---|---|
+| Compute | Containers, managed orchestrator | VMs; serverless | Orchestration complexity |
+| Database | Managed PostgreSQL, synchronous standby, asynchronous replica | Document store; self-managed; asynchronous only | Cost, lock-in, write latency, one write primary |
+| Cache | Shared, 30 s lifetime, cleared on write | None; longer lifetime; per-replica | Up to 30 s stale reads |
+| Load balancing | Managed Layer 7 balancer and Nginx edge | DNS round-robin | Managed-service cost |
+| Sessions and network | Signed tokens; three subnets | Server sessions; flat network | No early revocation; more configuration |
+| Storage | Object storage for documents | Database blobs | Two systems to secure |
+| Service model | PaaS-leaning managed services (Section 4.3) | IaaS; SaaS | Premium over IaaS, less control |
+| Deployment model | One public cloud, one Canadian region, two or more zones (Section 4.4) | Private; hybrid; multicloud (Section 13.9) | Provider dependency; residency fixed by contract (Section 14.8) |
+
+Nearly every choice trades money and control for operational capacity, which
+is right because we assume a small team (R6). With a larger team,
+self-managed infrastructure would be cheaper. If registration needed more
+than the 99.99% target, multiple regions would be justified despite roughly
+double the cost. The main benefit of multicloud, avoiding lock-in
+(Section 13.9), is given up for a single set of tools.
+
+### How the prototype represents the design
 
 | Design component | Prototype | Status |
 |---|---|---|
-| CDN, WAF, TLS termination | — | **Proposed only** |
-| Managed load balancer | `frontend` container (Nginx) | Partly — routing, rate limiting and health endpoint are real; health-aware balancing and TLS are not |
-| Edge / reverse-proxy tier | `frontend` container | Implemented |
-| API tier, stateless, scalable | `backend`, `--scale backend=N` | Implemented and demonstrated |
-| Container orchestrator | Docker Compose | Partly — restarts containers; does not reschedule across nodes |
-| Primary database | `db` container on a named volume | Implemented |
-| Standby + read replica | — | **Proposed only** |
-| Cache | `cache` container | Implemented |
-| Object storage | — | **Proposed only** |
-| Network trust boundaries | Two Docker networks, `data` is `internal: true` | Implemented |
-| Identity provider, secrets manager, monitoring, backups | — | **Proposed only** (local equivalents: env-var secrets, JSON logs, `audit_log` table) |
+| DNS, CDN, WAF, TLS | None | Proposed only |
+| Load balancer and edge tier | `frontend` (Nginx): routing, rate limits, headers | Partly: no TLS; not health-aware |
+| Stateless API tier | `backend`, `--scale backend=N` | Implemented |
+| Orchestrator | Docker Compose | Partly: restarts, cannot reschedule across hosts |
+| Database | `db` (PostgreSQL 17), named volume, least-privilege role | Implemented; standby and replica proposed |
+| Cache | `cache` (Redis), 30 s lifetime | Implemented |
+| Object storage | None | Proposed only |
+| Trust boundaries | Two Docker networks, data network is internal | Implemented (two, not three) |
+| SSO, secrets manager, monitoring, backups | `.env` secrets, JSON logs, `audit_log` table | Proposed only |
 
-**What the prototype cannot show, and why.** It runs on one host, so it cannot
-demonstrate zone failure, cross-zone replication or node rescheduling. It has no
-TLS because there is no certificate authority for `localhost` worth the
-complexity. These limits are a property of a local prototype, not gaps in the
-design — but they are the reason the host-failure scenario in Phase 4 is argued
-rather than tested.
+The prototype represents the design by running the edge, API, database, and
+cache locally, with service communication through Docker networks and
+persistent data on a named volume. Its limitations are one host, no HTTPS,
+one database instance, and no backups. Those limits belong to a local
+prototype. They are not gaps that the proposed design leaves unaddressed.
 
 ---
 
@@ -443,8 +549,7 @@ the user out. That is a real usability cost, taken because anything in
 `localStorage` is readable by any script that manages to execute on the page.
 The cloud design replaces this with an HttpOnly, Secure, SameSite cookie, which
 gets both properties — but that needs TLS, which the local prototype does not
-have. Name this trade-off in the video; it is the kind of thing a marker
-notices is missing.
+have.
 
 **The honest gaps.** No TLS. No external identity provider or MFA. No secret
 rotation. No backups. A single database instance. These are not oversights —
@@ -556,38 +661,15 @@ and operational work, which the availability target does not require.
 
 ## 6. References
 
-Use a consistent style (APA or IEEE — pick one and apply it throughout). The
-brief requires the textbook to be cited for architecture patterns, plus any
-additional sources used.
+Erl, T., & Barceló Monroy, E. (2023). *Cloud computing: Concepts, technology,
+security & architecture* (2nd ed.). Pearson.
 
-### Required
+The Kubernetes Authors. (n.d.). *Liveness, readiness, and startup probes*.
+Kubernetes documentation.
+https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
 
-Erl, T., & Barceló Monroy, E. (2023). *Cloud Computing: Concepts, Technology,
-Security & Architecture* (2nd ed.). Pearson. — Chapters 13–15.
-
-### In-text citation pattern
-
-Follow the brief's own example:
-
-### Additional sources
-
-Add anything else you actually used. Likely candidates, each cited only if you
-read it:
-
-- Official documentation for the images used in the prototype (Docker,
-  PostgreSQL, Nginx, Redis, Node.js) — for the configuration claims in the
-  README and the security analysis.
-- A cloud provider's well-architected or reliability guidance, if you drew on it
-  for the availability and failure reasoning.
-- Any source consulted for the RPO/RTO or availability figures. If a figure is
-  ours rather than sourced, it belongs in `05-assumptions.md` and must be
-  labelled an assumption, not cited.
-
-### Software and tooling note
-
-State in the report that the prototype was built with Docker and Docker Compose
-and lists its exact image versions in the Dockerfiles, so the build is
-reproducible. Follow your course's policy on declaring AI assistance.
+The prototype was built with Docker and Docker Compose. Exact image versions
+are listed in the Dockerfiles, so the build can be reproduced.
 
 ---
 
@@ -598,8 +680,8 @@ reproducible. Follow your course's policy on declaring AI assistance.
 
 - none
 
-- [ ] Add team names and student numbers to the front matter
+- [ ] Add student numbers to the front matter
 - [ ] Add the demonstration video link
-- [ ] Insert the architecture diagram after the Proposed Architecture section
+- [ ] Confirm the architecture diagram appears with the Proposed Architecture section
 - [ ] Confirm every textbook citation against a physical copy
 - [ ] Proofread end to end

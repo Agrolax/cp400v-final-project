@@ -19,9 +19,11 @@
   </defs>
   <rect width="1100" height="430" fill="#ffffff"/>
 
-  <!-- Users -->
-  <rect class="box" x="36" y="170" width="130" height="56" rx="10" stroke="#b3261e" fill="#fee2e2"/>
-  <text class="t" x="101" y="198">Users</text>
+  <!-- Users and entry -->
+  <rect class="box" x="28" y="128" width="130" height="48" rx="10" stroke="#b3261e" fill="#fee2e2"/>
+  <text class="t" x="93" y="152">Users</text>
+  <rect class="box" x="28" y="196" width="130" height="48" rx="10" stroke="#b3261e" fill="#fff7ed"/>
+  <text class="t" x="93" y="220">Internet / DNS</text>
 
   <!-- Edge -->
   <rect class="zone" x="200" y="20" width="220" height="226" rx="14" stroke="#c2410c"/>
@@ -63,12 +65,13 @@
   <rect class="box" x="420" y="304" width="180" height="48" rx="10" stroke="#64748b"/>
   <text class="t" x="510" y="328">Secrets manager</text>
   <rect class="box" x="620" y="304" width="180" height="48" rx="10" stroke="#64748b"/>
-  <text class="t" x="710" y="328">Monitoring</text>
+  <text class="t" x="710" y="328">Monitoring / logs</text>
   <rect class="box" x="820" y="304" width="180" height="48" rx="10" stroke="#64748b"/>
   <text class="t" x="910" y="328">Backups</text>
 
   <!-- Flows -->
-  <path class="flow" d="M166,198 H183 V88 H216"/>
+  <path class="flow" d="M93,176 V196"/>
+  <path class="flow" d="M158,220 H183 V88 H216"/>
   <path class="flow" d="M310,116 V166"/>
   <path class="flow" d="M400,198 H476"/>
   <path class="flow" d="M660,198 H738"/>

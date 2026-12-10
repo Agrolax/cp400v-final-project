@@ -49,8 +49,7 @@ the user out. That is a real usability cost, taken because anything in
 `localStorage` is readable by any script that manages to execute on the page.
 The cloud design replaces this with an HttpOnly, Secure, SameSite cookie, which
 gets both properties — but that needs TLS, which the local prototype does not
-have. Name this trade-off in the video; it is the kind of thing a marker
-notices is missing.
+have.
 
 **The honest gaps.** No TLS. No external identity provider or MFA. No secret
 rotation. No backups. A single database instance. These are not oversights —

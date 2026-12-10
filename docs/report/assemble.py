@@ -31,8 +31,8 @@ FRONT = """# Cloud Architecture Investigation, Design and Prototype
 
 | | |
 |---|---|
-| Team | _add names and student numbers_ |
-| Submitted | _date_ |
+| Team | Grewal, Uzair; Ishaq, Moeez; Qazi, Emaad; Ristic, Alexander; Shukur, Safdar Md Abdus |
+| Submitted | 10 December 2026 |
 | Prototype repository | https://github.com/Agrolax/cp400v-final-project |
 | Demonstration video | _add link_ |
 
@@ -109,6 +109,8 @@ def main() -> None:
         body = re.sub(r"^(#{1,5})(\s)", r"#\1\2", body, flags=re.M)
         body = body.strip()
         parts.append(f"\n## {n}. {title}\n\n{body}\n\n---\n")
+        if fname == "02-proposed-architecture-and-decisions.md" and "../diagram/architecture.png" not in body:
+            parts.append("\n![Proposed cloud architecture](../diagram/architecture.png)\n")
 
     status = "\n".join(f"- {t}" for t in todo) or "- none"
     parts.append(
@@ -116,10 +118,9 @@ def main() -> None:
         "*(This block is generated. Delete it before you export the final "
         "document.)*\n\n"
         f"{status}\n\n"
-        "- [ ] Add team names and student numbers to the front matter\n"
+        "- [ ] Add student numbers to the front matter\n"
         "- [ ] Add the demonstration video link\n"
-        "- [ ] Insert the architecture diagram after the Proposed Architecture "
-        "section\n"
+        "- [ ] Confirm the architecture diagram appears with the Proposed Architecture section\n"
         "- [ ] Confirm every textbook citation against a physical copy\n"
         "- [ ] Proofread end to end\n"
     )
