@@ -1,166 +1,169 @@
 # Phase 4 — Scalability and Failure Analysis  *(1–2 pages · 6 marks)*
 
-> **Status: DRAFT with real observations.** All five scenarios are required.
-> Scenarios 1–4 were actually run against the prototype on 6 December 2026 and
-> the observed results are recorded below; written analysis is what is marked,
-> but having run them makes the analysis concrete and gives the video something
-> to show. Scenario 5 is argued only — Compose runs on one host.
->
-> Each scenario needs: expected impact, recommended response or architectural
-> improvement, and the relevant limitations or trade-offs.
+> **Status: FINAL DRAFT.** Every claim was checked against the prototype source
+> on 9 December 2026 (`frontend/nginx.conf`, `backend/src`, `db/init`,
+> `docker-compose.yml`). Observed results are from the runs on 6 December.
+> Re-run README §4.9–4.10 before submitting.
+
+*Implemented* means the behaviour exists in the prototype; *proposed* means it
+exists only in the cloud design.
 
 ---
 
 ## Scenario 1 — Traffic increases by 10×
 
-**Where it breaks first.** Not the edge: static assets are at the CDN and Nginx
-serves cached content cheaply. The first pressure point is the API tier, and
-immediately behind it the database connection pool. Each API replica holds up
-to 10 pooled connections, so replica count and database connection limit are
-coupled — scaling the API tier without watching that limit moves the failure,
-it does not remove it.
+**Expected impact.** The first pressure point is the API tier and, behind it, the
+database connection pool. Each replica holds up to 10 pooled connections, so
+replica count and the database's connection limit are coupled: adding replicas
+without raising that limit moves the failure instead of removing it. Latency
+climbs, the pool saturates and requests queue. The first error a student sees may
+be a `429`: both prototype rate limiters are keyed on client IP (Nginx at 10
+requests per second, the API at 120 per minute), so students behind one shared
+campus address would be throttled as a single client.
 
-**Expected impact if nothing is done.** Request latency climbs, then the pool
-saturates and requests queue; at the edge, the rate limiter starts returning
-429s. Students see a slow, then failing, registration page at the worst
-possible moment.
+**Response (proposed).** Horizontal autoscaling on CPU and request concurrency,
+which the stateless API tier allows, with pre-scaling before the registration
+window because the peak is scheduled. The catalogue cache absorbs the read-heavy
+share (20:1 by assumption), so 10× the requests is not 10× the database load. A
+read replica takes roster and reporting queries. Rate limits move from per-IP to
+per-authenticated-student.
 
-**Response.** Horizontal auto-scaling on CPU and request concurrency, which the
-stateless API tier makes possible. The catalogue cache absorbs the read-heavy
-share (20:1 by assumption) so the 10× request increase is not a 10× database
-increase. Read replicas take roster and reporting queries off the primary. For a
-*scheduled* peak like registration, pre-scale ahead of the window rather than
-relying on reactive scaling.
-
-**Observed in the prototype.** `docker compose up -d --scale backend=3` brought
-up three replicas; ten requests to `/api/health/whoami` were answered by three
+**Observed (implemented).** `docker compose up -d --scale backend=3` started
+three replicas, and ten requests to `/api/health/whoami` were answered by three
 distinct container hostnames. Repeated catalogue requests returned
-`X-Cache: HIT`, confirming the database is not touched on a cache hit.
+`X-Cache: HIT`, so a cache hit does not touch the database.
 
-**Limitations and trade-offs.** Reactive autoscaling has a lag of a minute or
-more — a spike that arrives in seconds is partly absorbed by headroom you paid
-for in advance, which is the real cost. Writes do not scale horizontally: all
-enrollments go to one primary, which is the architectural ceiling. Beyond it the
-options are sharding by term or faculty, or queueing enrollment requests and
-processing them asynchronously — both add complexity we judged unnecessary at
-12,000 students, and both should be named as the next step if that assumption
-were wrong.
+**Limitations.** Autoscaling lags by about a minute (our estimate), so
+a spike arriving in seconds is absorbed by headroom paid for in advance. Writes do
+not scale horizontally: all enrollments go to one primary, and each takes a row
+lock on its course to prevent double-booking, so a burst for one popular course
+is processed one request at a time. Beyond that ceiling the options are sharding
+by term or faculty, or queuing enrollments for asynchronous processing. Both add
+complexity we judged unnecessary at 12,000 students.
 
 ---
 
 ## Scenario 2 — A backend instance fails
 
-**Expected impact.** With health-aware load balancing, near zero: the balancer
-stops sending traffic to the failed instance, the orchestrator restarts or
-replaces it, and in-flight requests on that instance fail once and are retried.
-Capacity drops by 1/N until replacement, which matters only if N is small.
+**Expected impact.** In the proposed design, near zero: the balancer stops
+routing to the failed instance and the orchestrator replaces it. Requests in
+flight on it fail and can be retried; a retried enrollment cannot create a
+duplicate because the database enforces `UNIQUE (student_id, course_id)`.
+Capacity drops by 1/N until replacement, which matters only when N is small.
 
-**Response.** Minimum two replicas across two availability zones; readiness
-checks that reflect real dependency health; graceful shutdown so a replica
-being replaced finishes its in-flight work rather than dropping it. The
-prototype implements the last of these — `server.js` handles `SIGTERM`, stops
-accepting connections, and closes the pool.
+**Response.** Proposed: at least two replicas across two availability zones, and
+readiness checks that reflect real dependency health. Implemented: graceful
+shutdown. On `SIGTERM`, `server.js` stops accepting connections, lets in-flight
+requests finish, closes the cache and the pool, and forces an exit after 10
+seconds.
 
-**Observed.** With three replicas, stopping one produced twelve consecutive
-`200` responses — no user-visible impact. With *all* replicas stopped,
-`/api/*` returned `502` and Nginx served its own maintenance page, while the
-static site kept loading. That is the designed behaviour: a controlled failure
-message rather than a browser connection error.
+**Observed (implemented).** With three replicas, stopping one produced twelve
+consecutive `200` responses. With all replicas stopped, `/api/*` returned `502`
+and Nginx served its own maintenance page while the static site kept loading: a
+controlled failure message rather than a browser connection error.
 
-**Limitations and trade-offs.** The prototype's load balancing is DNS
-round-robin, not health-aware — Nginx open source cannot re-resolve names inside
-an `upstream` block, so we resolve per request to make scaling work and give up
-passive health checks in exchange. A managed load balancer provides both. Say
-this plainly; it is a known limitation of the prototype, documented in
-`frontend/nginx.conf`, and it is exactly the gap the proposed design closes.
+**Limitations.** The prototype's load balancing is DNS round-robin, not
+health-aware. Open-source Nginx cannot re-resolve a name inside an `upstream`
+block, so the config resolves `backend` on every request to make `--scale` work
+and gives up passive health checks in exchange (documented in
+`frontend/nginx.conf`). A managed load balancer provides both, which is the gap
+the proposed design closes.
 
 ---
 
 ## Scenario 3 — The database becomes unavailable
 
-**Expected impact.** The most serious of the five. Reads served entirely from
-cache continue until the TTL expires; everything else fails. No student can
-enroll. This is a full outage of the system's purpose, even though every other
-component is healthy.
+**Expected impact.** The most serious of the five. Login and enrollment both need
+the database, so no student can sign in or enroll. Catalogue reads served from
+the cache continue only for its 30-second TTL. Our own design adds a tension:
+readiness depends on the database, so a health-aware balancer would mark every
+replica not ready and drain the whole tier, stopping even those cached reads. The
+prototype's Nginx does not check readiness, so there they continue until the TTL
+expires.
 
-**Response.** Synchronous standby in a second zone with automatic failover,
-giving an RTO of roughly a minute rather than a restore from backup. Readiness
-checks that fail — so the load balancer stops sending traffic — while *liveness*
-still passes, so the orchestrator does not restart-loop healthy application
-containers during a database outage. Point-in-time recovery for the case where
-the data itself is corrupt rather than unreachable.
+**Response (proposed).** A synchronous standby in a second zone with automatic
+failover, giving recovery in about a minute (our estimate) instead of
+a restore from backup, plus point-in-time recovery for corrupt data. Readiness
+could distinguish "cannot write" from "cannot serve" so cached reads survive; we
+did not build this.
 
-**Observed.** Stopping the database made `/api/health/ready` return `503` with
-`"database":false`, while `/api/health/live` kept returning `alive`. The edge
-`/healthz` stayed up. On restart the API recovered on its own with no
-intervention. The liveness/readiness split is the part worth demonstrating: it
-is the difference between a degraded system and a crash loop.
+**Observed (implemented).** Stopping the database made `/api/health/ready` return
+`503` with `"database":false`, while `/api/health/live` kept returning `alive`
+and the edge `/healthz` stayed up. The orchestrator therefore has no reason to
+restart healthy application containers, which avoids a crash loop. On restart
+the API recovered with no intervention.
 
-**Limitations and trade-offs.** Synchronous replication costs write latency on
-every transaction — paid continuously to bound data loss in a rare event, and
-that is the trade. Automatic failover can produce split-brain if the detection
-mechanism is wrong, so it needs a quorum or fencing. A longer cache TTL would
-extend read-only survival but increase staleness; with seat counts, stale data
-means showing seats that are gone, so we chose the short TTL.
+**Limitations.** Synchronous replication adds write latency to every transaction,
+paid continuously to bound data loss in a rare event. Automatic failover can
+cause split-brain if failure detection is wrong, so it needs a quorum or fencing.
+A longer cache TTL would extend read-only survival but increase staleness; seat
+counts are invalidated on every enrollment or drop and the TTL is the backstop if
+an invalidation fails, so we kept it short.
 
 ---
 
 ## Scenario 4 — A container is compromised
 
-**Expected impact.** Depends entirely on which one, which is the argument for
-segmentation. Compromising the **edge** container yields a non-root process with
-no capabilities, a read-only filesystem, and no route to the data network —
-the attacker can see traffic passing through but cannot reach the database.
-Compromising the **backend** gives the application's database credentials, and
-therefore the data that role can reach: read and write on application tables,
-append-only on the audit log, and no ability to drop or alter anything.
+**Expected impact.** It depends on which container, which is the argument for
+segmentation.
 
-**Response.** Least privilege at every layer, which is why the attacker's reach
-is bounded: non-root users, dropped capabilities, `no-new-privileges`,
-read-only root filesystems, network segmentation, a database role with no DDL
-rights, and an append-only audit trail that a compromised application cannot
-erase to cover its tracks. Plus the supply-chain controls: pinned minimal base
-images, rebuilt and redeployed rather than patched in place.
+* **Edge.** Non-root (uid 101), all capabilities dropped, read-only filesystem,
+  and no route to the data network, so it cannot reach the database. It does see
+  all traffic passing through, including bearer tokens, which could be replayed
+  until they expire (2 hours; tokens cannot be revoked earlier, see Section 2.3).
+* **Backend.** It holds the application's database credentials. That role can
+  read, modify and delete rows in the application tables, including every
+  student's record and password hash, but cannot change the schema and can only
+  read and append to the audit log. The backend is also attached to the `edge`
+  network, which allows outbound connections, so stolen data could leave the
+  prototype. Only the database container, on the internal-only network, has no
+  outbound route.
 
-**Observed.** Connecting as `app_user` and attempting `CREATE TABLE` returned
-*permission denied for schema public*; `DELETE FROM audit_log` returned
-*permission denied for table audit_log*. The blast radius is bounded in fact,
-not just in intent.
+**Response.** Implemented: non-root users, dropped capabilities,
+`no-new-privileges`, read-only root filesystems, network segmentation, a database
+role with no DDL rights, an append-only audit trail, and pinned minimal base
+images rebuilt rather than patched in place. Proposed: deny-by-default outbound
+rules for the application subnet, point-in-time recovery to undo row-level
+damage, and anomaly alerting.
 
-**Limitations and trade-offs.** The application credential is still valid for
-the data it legitimately needs — least privilege bounds the damage, it does not
-eliminate it. Detection remains the weak point: a compromise that uses only
-legitimate application behaviour looks like ordinary traffic in the logs. That
-is the case for anomaly detection and alerting, which the prototype does not
-have.
+**Observed (implemented).** As `app_user`, `CREATE TABLE` returned *permission
+denied for schema public* and `DELETE FROM audit_log` returned *permission denied
+for table audit_log*. This shows the schema and audit trail are protected, not
+that row-level data is, which is why recovery from backup is part of the
+response.
+
+**Limitations.** Least privilege bounds the damage but does not eliminate it: the
+credential is still valid for the data the application legitimately needs.
+Detection is the weak point, because a compromise that uses only legitimate
+application behaviour looks like ordinary traffic, and the prototype has no
+anomaly detection.
 
 ---
 
 ## Scenario 5 — A host or node becomes unavailable
 
 **Expected impact.** In the prototype, total: every container is on one host, so
-losing it loses the whole system. In the proposed design, losing one node loses
-only the replicas scheduled on it — the load balancer stops routing to them and
-the orchestrator reschedules them onto healthy nodes. Losing an entire
-availability zone triggers database failover to the standby in the other zone.
-Capacity is reduced until replacement; service continues.
+losing it loses the system until the host returns. Containers then restart by
+themselves (`restart: unless-stopped`) and the named volume keeps the data,
+provided the disk survives. In the proposed design, losing a node loses only the
+replicas on it: the balancer stops routing to them and the orchestrator
+reschedules them onto healthy nodes. Losing a zone triggers database failover to
+the standby in the other zone. Capacity is reduced until replacement, but service
+continues.
 
-**Response.** Spread replicas across availability zones with anti-affinity
-rules, so the orchestrator does not quietly place every replica on one node. Run
-the database as a managed multi-AZ service. Define infrastructure as code so a
-lost environment can be rebuilt rather than hand-repaired. For region loss —
-rarer, and outside our 99.9% target — cross-region backup copies and a
-documented, rehearsed recovery procedure.
+**Response (proposed).** Spread replicas across zones with anti-affinity rules so
+they do not all land on one node. Run the database as a managed multi-AZ service.
+Define infrastructure as code so a lost environment is rebuilt, not hand-repaired.
+For region loss, which is rarer and outside our 99.9% target, keep cross-region
+backup copies and a rehearsed recovery procedure.
 
-**Not tested, and why.** Docker Compose schedules onto a single host. It
-restarts containers but cannot reschedule them elsewhere, so there is no second
-node for this scenario to exercise. This is a limitation of the prototype
-environment, not of the design, and it is the clearest example of why the
-prototype is a model of the architecture rather than an instance of it.
+**Not tested, and why.** Docker Compose schedules onto a single host. It restarts
+containers but cannot reschedule them elsewhere, so there is no second node to
+test against. This is a limit of the prototype environment, not of the design.
 
-**Limitations and trade-offs.** Multi-AZ costs cross-zone data transfer and
-synchronous replication latency, continuously. Multi-*region* would raise the
-ceiling further but roughly doubles cost and operational complexity, and we
-argued in Phase 2 that our availability target does not require it. If the
-institution later treated registration-week downtime as unacceptable at any
-cost, that assumption — and this decision — would be the one to revisit.
+**Limitations.** Multi-AZ costs cross-zone data transfer and synchronous
+replication latency, continuously. Multi-*region* would raise the ceiling further
+but roughly doubles cost and operational complexity, and Section 2 argued that
+our availability target does not require it. If the institution treated
+registration-week downtime as unacceptable at any cost, that assumption would be
+the one to revisit.
